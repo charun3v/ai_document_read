@@ -1,0 +1,48 @@
+# Python / Virtualenv
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Environment & Secrets (NEVER commit secrets)
+.env
+.env.*
+!.env.example
+
+# Local Runtime Data, Artifacts, Models & Clinical Uploads (PHI protection)
+local_data/
+media/
+protected_storage/
+models/
+logs/
+*.log
+*.sqlite3
+*.db
+
+# Document / Image binaries outside explicitly synthetic test fixtures
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.tif
+*.tiff
+*.docx
+*.heic
+!tests/fixtures/synthetic/**
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
