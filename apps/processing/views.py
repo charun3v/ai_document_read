@@ -74,15 +74,24 @@ class HealthCheckView(APIView):
         )
 
 
+QUEUE_BY_PRIORITY: dict[str, str] = {
+    JobPriority.URGENT: "urgent_queue",
+    JobPriority.NORMAL: "ocr_queue",
+    JobPriority.BULK: "bulk_queue",
+}
+
+
 def dispatch_processing_job(document: SourceDocument, *, priority: str = "NORMAL") -> ProcessingJob:
-    """Create a ProcessingJob and enqueue on Celery (gracefully handling offline broker)."""
+    """Create a ProcessingJob and enqueue on priority-routed Celery queue."""
+    resolved_priority = priority if priority in JobPriority.values else JobPriority.NORMAL
     job = ProcessingJob.objects.create(
         document=document,
-        priority=priority if priority in JobPriority.values else JobPriority.NORMAL,
+        priority=resolved_priority,
         status=ProcessingStatus.QUEUED,
     )
+    queue_name = QUEUE_BY_PRIORITY.get(resolved_priority, "ocr_queue")
     try:
-        async_result = process_document_task.delay(str(job.id))
+        async_result = process_document_task.apply_async(args=[str(job.id)], queue=queue_name)
         job.celery_task_id = str(getattr(async_result, "id", "") or "")
         job.save(update_fields=["celery_task_id"])
     except Exception as exc:
@@ -124,6 +133,25 @@ class DocumentProcessView(APIView):
             },
             status=status.HTTP_202_ACCEPTED,
         )
+
+
+class RetryFailedJobsView(APIView):
+    """POST /api/v1/processing/retry-failed/ — Recover failed or broker-pending jobs."""
+
+    def post(self, request: Request) -> Response:
+        principal: ServicePrincipal = request.user  # type: ignore[assignment]
+        pending_jobs = list(
+            ProcessingJob.objects.filter(
+                document__application=principal.application,
+                status__in=[ProcessingStatus.FAILED, ProcessingStatus.PENDING],
+            ).select_related("document")[:50]
+        )
+        retried = 0
+        for job in pending_jobs:
+            new_job = dispatch_processing_job(job.document, priority=job.priority)
+            if new_job.status != ProcessingStatus.PENDING:
+                retried += 1
+        return Response({"found": len(pending_jobs), "retried": retried})
 
 
 class DocumentStatusView(APIView):

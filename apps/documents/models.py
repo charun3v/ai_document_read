@@ -78,6 +78,7 @@ class SourceDocument(models.Model):
     normalized_text_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
 
     original_filename = models.CharField(max_length=255)
+    auto_display_title = models.CharField(max_length=255, blank=True, default="")
     mime_type = models.CharField(max_length=128)
     file_size_bytes = models.BigIntegerField(default=0)
     page_count = models.PositiveIntegerField(default=0)

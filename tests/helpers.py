@@ -58,6 +58,20 @@ def build_minimal_text_pdf(lines: list[str]) -> bytes:
     return buf.getvalue()
 
 
+def build_multi_page_text_pdf(pages_lines: list[list[str]]) -> bytes:
+    """Create a valid multi-page PDF with embedded searchable text per page."""
+    writer = PdfWriter()
+    for lines in pages_lines:
+        single = build_minimal_text_pdf(lines)
+        from pypdf import PdfReader
+
+        reader = PdfReader(io.BytesIO(single))
+        writer.add_page(reader.pages[0])
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
 def build_encrypted_pdf(lines: list[str], password: str = "secret123") -> bytes:
     """Create a password-protected PDF for security validation tests."""
     raw = build_minimal_text_pdf(lines)

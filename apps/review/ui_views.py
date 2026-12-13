@@ -13,7 +13,14 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.accounts.roles import ClinicalRole, can_approve_routine
 from apps.classification.models import DocumentSegment
-from apps.documents.models import DocumentPage, DocumentReviewStatus, PatientIdentityStatus
+from apps.classification.services import merge_segments, reclassify_segment, split_segment
+from apps.classification.taxonomy import ensure_default_document_types
+from apps.documents.models import (
+    DocumentPage,
+    DocumentReviewStatus,
+    PatientIdentityStatus,
+    SourceDocument,
+)
 from apps.evidence.views import sign_page_token
 from apps.extraction.models import ExtractedObservation
 from apps.processing.models import map_user_facing_label
@@ -240,5 +247,74 @@ def split_screen_review_view(request: HttpRequest, segment_id: UUID) -> HttpResp
             "pages": page_items,
             "obs_rows": obs_rows,
             "idempotency_key": str(uuid4()),
+        },
+    )
+
+
+@login_required
+def manage_segments_view(request: HttpRequest, document_id: UUID) -> HttpResponse:
+    """Allow clinicians to split, merge, or reclassify logical segments inside a PDF."""
+    doc = get_object_or_404(
+        SourceDocument.objects.select_related("master_patient"), id=document_id
+    )
+    role = _resolve_ui_role(request)
+    if not can_approve_routine(role):
+        return HttpResponseForbidden("Only Residents or Consultants may adjust segments.")
+
+    ensure_default_document_types()
+    error_msg = ""
+    if request.method == "POST":
+        action = request.POST.get("segment_action", "")
+        actor = request.user.get_username()
+        try:
+            if action == "split":
+                seg = get_object_or_404(
+                    DocumentSegment, id=request.POST.get("segment_id"), document=doc
+                )
+                split_segment(
+                    segment=seg,
+                    split_after_page=int(request.POST.get("split_after_page", "1")),
+                    first_doc_type_code=request.POST.get("first_doc_type") or None,
+                    second_doc_type_code=str(request.POST.get("second_doc_type", "UNCLASSIFIED")),
+                    actor_id=actor,
+                    actor_role=role,
+                )
+            elif action == "merge":
+                seg_ids = [UUID(x) for x in request.POST.getlist("segment_ids")]
+                merge_segments(
+                    document=doc,
+                    segment_ids=seg_ids,
+                    merged_doc_type_code=str(request.POST.get("merged_doc_type", "UNCLASSIFIED")),
+                    actor_id=actor,
+                    actor_role=role,
+                )
+            elif action == "reclassify":
+                seg = get_object_or_404(
+                    DocumentSegment, id=request.POST.get("segment_id"), document=doc
+                )
+                reclassify_segment(
+                    segment=seg,
+                    doc_type_code=str(request.POST.get("document_type", "UNCLASSIFIED")),
+                    actor_id=actor,
+                    actor_role=role,
+                )
+            return redirect("ui-manage-segments", document_id=doc.id)
+        except Exception as exc:
+            error_msg = str(exc)
+
+    segments = list(
+        DocumentSegment.objects.filter(document=doc).select_related("document_type")
+    )
+    from apps.documents.models import DocumentType
+
+    doc_types = list(DocumentType.objects.filter(is_active=True).order_by("name"))
+    return render(
+        request,
+        "review/manage_segments.html",
+        {
+            "document": doc,
+            "segments": segments,
+            "doc_types": doc_types,
+            "error_msg": error_msg,
         },
     )

@@ -1,0 +1,81 @@
+{% extends "review/base.html" %}
+{% block title %}Adjust Document Sections — {{ document.master_patient.display_uhid }}{% endblock %}
+
+{% block content %}
+<div class="container">
+  <h1>Adjust Document Sections</h1>
+  <p>
+    <strong>Patient UHID:</strong> {{ document.master_patient.display_uhid }} |
+    <strong>File:</strong> {{ document.auto_display_title|default:document.original_filename }}
+    ({{ document.page_count }} pages)
+  </p>
+
+  {% if error_msg %}
+    <div style="padding:0.75rem; background:#ffebe9; color:var(--danger); border:1px solid #ff8182; margin-bottom:1rem;">
+      {{ error_msg }}
+    </div>
+  {% endif %}
+
+  <h2>Current Sections</h2>
+  {% for seg in segments %}
+  <div style="background:#fff; border:1px solid var(--border); padding:0.9rem; margin-bottom:0.75rem; border-radius:6px;">
+    <strong>Pages {{ seg.start_page }}–{{ seg.end_page }}: {{ seg.document_type.name }}</strong>
+    <span class="badge">{{ seg.classification_status }}</span>
+    <a class="btn" href="{% url 'ui-review-segment' segment_id=seg.id %}" style="margin-left:0.5rem;">Open Review</a>
+
+    <form method="post" style="margin-top:0.6rem; display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+      {% csrf_token %}
+      <input type="hidden" name="segment_action" value="reclassify">
+      <input type="hidden" name="segment_id" value="{{ seg.id }}">
+      <label>Reclassify:</label>
+      <select name="document_type">
+        {% for dt in doc_types %}
+          <option value="{{ dt.code }}" {% if dt.id == seg.document_type_id %}selected{% endif %}>{{ dt.name }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn">Update Type</button>
+    </form>
+
+    {% if seg.end_page > seg.start_page %}
+    <form method="post" style="margin-top:0.5rem; display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+      {% csrf_token %}
+      <input type="hidden" name="segment_action" value="split">
+      <input type="hidden" name="segment_id" value="{{ seg.id }}">
+      <label>Split after page:</label>
+      <input type="number" name="split_after_page" min="{{ seg.start_page }}" max="{{ seg.end_page|add:'-1' }}" value="{{ seg.start_page }}" style="width:70px;">
+      <label>New section type:</label>
+      <select name="second_doc_type">
+        {% for dt in doc_types %}
+          <option value="{{ dt.code }}">{{ dt.name }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-warn">Split Section</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+
+  {% if segments|length > 1 %}
+  <h2>Merge Adjacent Sections</h2>
+  <form method="post" style="background:#fff; border:1px solid var(--border); padding:0.9rem; border-radius:6px;">
+    {% csrf_token %}
+    <input type="hidden" name="segment_action" value="merge">
+    {% for seg in segments %}
+      <label style="margin-right:1rem;">
+        <input type="checkbox" name="segment_ids" value="{{ seg.id }}">
+        Pages {{ seg.start_page }}–{{ seg.end_page }} ({{ seg.document_type.name }})
+      </label>
+    {% endfor %}
+    <div style="margin-top:0.6rem;">
+      <label>Merged type:</label>
+      <select name="merged_doc_type">
+        {% for dt in doc_types %}
+          <option value="{{ dt.code }}">{{ dt.name }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-primary">Merge Selected</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

@@ -36,7 +36,12 @@
 - [x] Synthetic Demo Paediatric MDT host (`tests/demo_host/`) + automated acceptance suite (Scenarios 1–8, 10–17 passing)
 - [ ] Hook `ai_cdis_client` into live Paediatric MDT repository & push Phase 3–4 to `origin/main`
 
-## Phase 5 — Practical Usability & Multi-Document Segmentation (Next After Approval)
-- [ ] Multi-document PDF boundary detection & manual split/merge/reclassify UI (Scenario 9)
-- [ ] Bulk / mobile camera / scanner upload UX & automatic naming
-- [ ] Near-duplicate & normalized-text similarity matching + `Approve & Open Next` queue prioritization
+## Phase 5 — Practical Usability & Multi-Document Segmentation (Completed & Verified)
+- [x] Multi-document PDF boundary detection & manual split/merge/reclassify APIs & UI (Scenario 9)
+- [x] Bulk upload (`register-bulk/`), mobile camera/clipboard `{% aicdis_upload_widget %}`, & automatic naming
+- [x] Smart rescan duplicate & amended report linking + priority queue routing & failed-job recovery
+- [ ] Commit and push Phase 5 to `origin/main`
+
+## Phase 6 — Expanded Oncology Extraction (Next After Approval)
+- [ ] Schemas & extractors for MRI, PET-CT, IHC, Molecular Pathology, Operative Notes, Chemotherapy, EBRT, Brachytherapy, and Discharge Summaries
+- [ ] Disease-specific oncology pathology extensions (Paediatric tumours, CNS, Breast, H&N, Thoracic, GI, GU, Gyn, Sarcoma, Haematolymphoid)

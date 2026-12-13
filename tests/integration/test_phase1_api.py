@@ -166,7 +166,7 @@ def test_register_succeeds_even_when_broker_unavailable(
     def _broken_delay(*args: object, **kwargs: object) -> None:
         raise ConnectionError("Valkey offline")
 
-    monkeypatch.setattr("apps.processing.views.process_document_task.delay", _broken_delay)
+    monkeypatch.setattr("apps.processing.views.process_document_task.apply_async", _broken_delay)
 
     pdf_bytes = build_minimal_text_pdf(["UHID: RC2026999", "Renal Function"])
     body = json.dumps(

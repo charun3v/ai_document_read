@@ -25,3 +25,16 @@ def aicdis_populate_button(
         "populate_url": populate_url,
         "label": label,
     }
+
+
+@register.inclusion_tag("ai_cdis_client/upload_widget.html")
+def aicdis_upload_widget(
+    *,
+    patient_uhid: str,
+    upload_url: str,
+) -> dict[str, object]:
+    """Render drag-and-drop, multi-file, camera-capture, and clipboard-paste upload UI."""
+    return {
+        "patient_uhid": patient_uhid,
+        "upload_url": upload_url,
+    }

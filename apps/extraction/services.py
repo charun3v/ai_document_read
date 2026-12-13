@@ -1,11 +1,10 @@
-"""Phase 2 orchestration: identity check, classification, schema extraction, and evidence."""
+"""Phase 2 & Phase 5 orchestration: identity, multi-doc segmentation, extraction, and evidence."""
 
 from __future__ import annotations
 
 import time
 from typing import Any
 
-from ai_engine.classifiers.document_classifier import classify_document_text
 from ai_engine.evidence.bbox_aligner import AlignedEvidence, align_quote_to_pages
 from ai_engine.extractors.clinical_llm_extractor import (
     extract_ct_report_with_llm,
@@ -13,6 +12,11 @@ from ai_engine.extractors.clinical_llm_extractor import (
 )
 from ai_engine.extractors.lab_table_parser import parse_lab_report
 from ai_engine.llm.client import InferenceUnavailableError, LLMClient, OllamaClient
+from ai_engine.segmentation.page_segmenter import segment_document_pages
+from ai_engine.validation.duplicate_detector import (
+    build_auto_display_title,
+    detect_amendment_cues,
+)
 from ai_engine.validation.patient_identity import verify_patient_identity
 from django.conf import settings
 from django.db import transaction
@@ -21,6 +25,7 @@ from schemas.canonical import (
     EvidenceQuality,
     ExtractionMethod,
     ObservationDataType,
+    PathologyReviewType,
     PresenceState,
     ValidationStatus,
 )
@@ -32,7 +37,13 @@ from schemas.pathology.histopathology import HistopathologySchemaV1
 from apps.audit.services import record_audit_event
 from apps.classification.models import ClassificationStatus, DocumentSegment
 from apps.classification.taxonomy import ensure_default_document_types
-from apps.documents.models import DocumentPage, DocumentType, SourceDocument
+from apps.documents.models import (
+    DocumentPage,
+    DocumentRelationship,
+    DocumentType,
+    RelationshipType,
+    SourceDocument,
+)
 from apps.documents.storage import read_artifact_bytes
 from apps.evidence.models import FieldEvidence, PatientIdentityCheck
 from apps.extraction.models import (
@@ -149,87 +160,35 @@ def _save_observation_with_evidence(
     return obs
 
 
-def run_phase2_extraction(
-    doc: SourceDocument, *, llm_client: LLMClient | None = None
+def extract_segment(
+    segment: DocumentSegment,
+    *,
+    llm_client: LLMClient | None = None,
 ) -> ExtractionRun | None:
-    """Run identity check, classification, extraction, and evidence alignment for a document."""
+    """Run schema-guided extraction for a single DocumentSegment (page-scoped)."""
     t0 = time.monotonic()
-    taxonomy = ensure_default_document_types()
-
-    pages = list(DocumentPage.objects.filter(document=doc).order_by("page_number"))
-    pages_data: list[tuple[int, str, list[dict[str, Any]]]] = [
-        (p.page_number, p.extracted_text, p.word_boxes or []) for p in pages
-    ]
-    full_text = "\n".join(p.extracted_text for p in pages)
-    page_texts = [(p.page_number, p.extracted_text) for p in pages]
-
-    # 1. Patient identity safety check
-    id_outcome = verify_patient_identity(
-        document_text=full_text,
-        expected_uhid=doc.master_patient.display_uhid,
-        patient_context=doc.patient_context,
-    )
-    with transaction.atomic():
-        PatientIdentityCheck.objects.update_or_create(
-            document=doc,
-            defaults={
-                "extracted_uhid": id_outcome.extracted_uhid,
-                "extracted_name": id_outcome.extracted_name,
-                "extracted_age_years": id_outcome.extracted_age_years,
-                "extracted_sex": id_outcome.extracted_sex,
-                "extracted_accession": id_outcome.extracted_accession,
-                "identity_status": id_outcome.identity_status,
-                "match_details": id_outcome.match_details,
-            },
-        )
-        doc.identity_status = id_outcome.identity_status
-        doc.save(update_fields=["identity_status", "updated_at"])
-
-    record_audit_event(
-        action="PATIENT_IDENTITY_CHECKED",
-        target_type="SourceDocument",
-        target_id=doc.id,
-        actor_type="SYSTEM",
-        application_code=doc.application.app_code,
-        metadata={"identity_status": id_outcome.identity_status},
-    )
-
-    # 2. Classify and create segment
-    clf = classify_document_text(full_text)
-    doc_type = taxonomy.get(clf.doc_type_code, taxonomy["UNCLASSIFIED"])
-    clf_status = (
-        ClassificationStatus.UNCLASSIFIED
-        if doc_type.code == "UNCLASSIFIED"
-        else ClassificationStatus.AUTO_CLASSIFIED
-    )
-    with transaction.atomic():
-        DocumentSegment.objects.filter(document=doc).delete()
-        segment = DocumentSegment.objects.create(
-            document=doc,
-            start_page=1,
-            end_page=max(1, doc.page_count or len(pages)),
-            document_type=doc_type,
-            is_external_institution=doc.is_external_institution,
-            accession_number=id_outcome.extracted_accession,
-            classification_status=clf_status,
-            classification_method=clf.method,
-        )
-
-    record_audit_event(
-        action="SEGMENT_CLASSIFIED",
-        target_type="SourceDocument",
-        target_id=doc.id,
-        actor_type="SYSTEM",
-        application_code=doc.application.app_code,
-        metadata={"document_type": doc_type.code, "method": clf.method},
-    )
-
-    schema_ver = _get_or_create_schema(doc_type)
+    doc = segment.document
+    schema_ver = _get_or_create_schema(segment.document_type)
     if schema_ver is None:
         return None
 
-    # 3. Deterministic lab extraction vs LLM clinical extraction
-    if doc_type.code in {"LAB_CBC", "LAB_RENAL_BIOCHEM"}:
+    seg_pages = list(
+        DocumentPage.objects.filter(
+            document=doc,
+            page_number__gte=segment.start_page,
+            page_number__lte=segment.end_page,
+        ).order_by("page_number")
+    )
+    pages_data: list[tuple[int, str, list[dict[str, Any]]]] = [
+        (p.page_number, p.extracted_text, p.word_boxes or []) for p in seg_pages
+    ]
+    seg_text = "\n".join(p.extracted_text for p in seg_pages)
+    page_texts = [(p.page_number, p.extracted_text) for p in seg_pages]
+
+    # Clear prior observations for this segment on re-extraction (e.g., after split/reclassify)
+    ExtractedObservation.objects.filter(segment=segment).delete()
+
+    if segment.document_type.code in {"LAB_CBC", "LAB_RENAL_BIOCHEM"}:
         model_reg, _ = ModelRegistry.objects.get_or_create(
             model_identifier="deterministic-table-parser-v1",
             defaults={"provider": "DETERMINISTIC", "is_active": True},
@@ -240,8 +199,14 @@ def run_phase2_extraction(
             else None
         )
         lab_model, parsed_rows = parse_lab_report(
-            doc_type_code=doc_type.code, page_texts=page_texts, pdf_bytes=pdf_bytes
+            doc_type_code=segment.document_type.code,
+            page_texts=page_texts,
+            pdf_bytes=pdf_bytes,
         )
+        # Keep only rows belonging to this segment's page range
+        scoped_rows = [
+            r for r in parsed_rows if segment.start_page <= r.page_number <= segment.end_page
+        ]
         run = ExtractionRun.objects.create(
             segment=segment,
             schema_version=schema_ver,
@@ -251,7 +216,7 @@ def run_phase2_extraction(
             structured_payload=lab_model.model_dump(mode="json"),
             duration_ms=int((time.monotonic() - t0) * 1000),
         )
-        for idx, row in enumerate(parsed_rows):
+        for idx, row in enumerate(scoped_rows):
             item = row.item
             concept = (
                 f"LOINC:{item.loinc_code}" if item.loinc_code else item.standardized_name
@@ -285,11 +250,14 @@ def run_phase2_extraction(
             target_id=doc.id,
             actor_type="SYSTEM",
             application_code=doc.application.app_code,
-            metadata={"schema": schema_ver.schema_code, "observations": len(parsed_rows)},
+            metadata={
+                "segment_id": str(segment.id),
+                "schema": schema_ver.schema_code,
+                "observations": len(scoped_rows),
+            },
         )
         return run
 
-    # LLM-assisted extraction for Histopathology & CT reports
     active_llm = llm_client or OllamaClient()
     model_id = settings.AICDIS_DEFAULT_TEXT_MODEL
     model_reg, _ = ModelRegistry.objects.get_or_create(
@@ -301,9 +269,9 @@ def run_phase2_extraction(
         },
     )
     try:
-        if doc_type.code == "PATH_HISTOPATHOLOGY":
-            path_model, raw_json = extract_histopathology_with_llm(
-                llm_client=active_llm, model_identifier=model_id, document_text=full_text
+        if segment.document_type.code == "PATH_HISTOPATHOLOGY":
+            path_model, _ = extract_histopathology_with_llm(
+                llm_client=active_llm, model_identifier=model_id, document_text=seg_text
             )
             run = ExtractionRun.objects.create(
                 segment=segment,
@@ -316,8 +284,8 @@ def run_phase2_extraction(
             )
             _persist_histopathology_observations(run, doc, segment, path_model, pages_data)
         else:
-            ct_model, raw_json = extract_ct_report_with_llm(
-                llm_client=active_llm, model_identifier=model_id, document_text=full_text
+            ct_model, _ = extract_ct_report_with_llm(
+                llm_client=active_llm, model_identifier=model_id, document_text=seg_text
             )
             run = ExtractionRun.objects.create(
                 segment=segment,
@@ -336,7 +304,11 @@ def run_phase2_extraction(
             target_id=doc.id,
             actor_type="SYSTEM",
             application_code=doc.application.app_code,
-            metadata={"schema": schema_ver.schema_code, "model": model_id},
+            metadata={
+                "segment_id": str(segment.id),
+                "schema": schema_ver.schema_code,
+                "model": model_id,
+            },
         )
         return run
     except InferenceUnavailableError as exc:
@@ -359,6 +331,155 @@ def run_phase2_extraction(
             duration_ms=int((time.monotonic() - t0) * 1000),
             error_message=str(exc)[:500],
         )
+
+
+def run_phase2_extraction(
+    doc: SourceDocument, *, llm_client: LLMClient | None = None
+) -> ExtractionRun | None:
+    """Run identity check, multi-doc segmentation, amendment linking, and extraction."""
+    taxonomy = ensure_default_document_types()
+    pages = list(DocumentPage.objects.filter(document=doc).order_by("page_number"))
+    full_text = "\n".join(p.extracted_text for p in pages)
+
+    # 1. Patient identity check
+    id_outcome = verify_patient_identity(
+        document_text=full_text,
+        expected_uhid=doc.master_patient.display_uhid,
+        patient_context=doc.patient_context,
+    )
+    with transaction.atomic():
+        PatientIdentityCheck.objects.update_or_create(
+            document=doc,
+            defaults={
+                "extracted_uhid": id_outcome.extracted_uhid,
+                "extracted_name": id_outcome.extracted_name,
+                "extracted_age_years": id_outcome.extracted_age_years,
+                "extracted_sex": id_outcome.extracted_sex,
+                "extracted_accession": id_outcome.extracted_accession,
+                "identity_status": id_outcome.identity_status,
+                "match_details": id_outcome.match_details,
+            },
+        )
+        doc.identity_status = id_outcome.identity_status
+        doc.save(update_fields=["identity_status", "updated_at"])
+
+    record_audit_event(
+        action="PATIENT_IDENTITY_CHECKED",
+        target_type="SourceDocument",
+        target_id=doc.id,
+        actor_type="SYSTEM",
+        application_code=doc.application.app_code,
+        metadata={"identity_status": id_outcome.identity_status},
+    )
+
+    # 2. Smart rescan duplicate & amended report detection
+    amend_hint = detect_amendment_cues(full_text)
+    if doc.normalized_text_hash and not amend_hint.is_amended_or_addendum:
+        rescan_orig = (
+            SourceDocument.objects.filter(
+                master_patient=doc.master_patient,
+                normalized_text_hash=doc.normalized_text_hash,
+            )
+            .exclude(id=doc.id)
+            .order_by("created_at")
+            .first()
+        )
+        if rescan_orig is not None:
+            DocumentRelationship.objects.get_or_create(
+                from_document=doc,
+                to_document=rescan_orig,
+                relationship_type=RelationshipType.RESCANNED_DUPLICATE,
+            )
+
+    # 3. Multi-document page segmentation
+    spans = segment_document_pages([(p.page_number, p.extracted_text, p.is_blank) for p in pages])
+    with transaction.atomic():
+        DocumentSegment.objects.filter(document=doc).delete()
+        segments: list[DocumentSegment] = []
+        for span in spans:
+            doc_type = taxonomy.get(span.doc_type_code, taxonomy["UNCLASSIFIED"])
+            clf_status = (
+                ClassificationStatus.UNCLASSIFIED
+                if doc_type.code == "UNCLASSIFIED"
+                else ClassificationStatus.AUTO_CLASSIFIED
+            )
+            review_type = (
+                PathologyReviewType.AMENDED.value
+                if amend_hint.is_amended_or_addendum
+                else PathologyReviewType.PRIMARY.value
+            )
+            seg = DocumentSegment.objects.create(
+                document=doc,
+                start_page=span.start_page,
+                end_page=span.end_page,
+                document_type=doc_type,
+                is_external_institution=doc.is_external_institution,
+                pathology_review_type=review_type,
+                accession_number=id_outcome.extracted_accession,
+                classification_status=clf_status,
+                classification_method=span.classification_method,
+            )
+            segments.append(seg)
+
+        # Auto-link amended/addendum report to earlier report of same type
+        if amend_hint.is_amended_or_addendum and segments:
+            prior_seg = (
+                DocumentSegment.objects.filter(
+                    document__master_patient=doc.master_patient,
+                    document_type=segments[0].document_type,
+                )
+                .exclude(document=doc)
+                .order_by("-created_at")
+                .first()
+            )
+            if prior_seg is not None:
+                rel_type = (
+                    RelationshipType.ADDENDUM_TO
+                    if amend_hint.is_addendum
+                    else RelationshipType.AMENDS
+                )
+                DocumentRelationship.objects.get_or_create(
+                    from_document=doc,
+                    to_document=prior_seg.document,
+                    relationship_type=rel_type,
+                )
+                segments[0].parent_segment = prior_seg
+                segments[0].save(update_fields=["parent_segment"])
+
+        # Auto-naming without requiring uploader input
+        if segments:
+            title_base = (
+                "Combined Clinical Record"
+                if len(segments) > 1
+                else segments[0].document_type.name
+            )
+            doc.auto_display_title = build_auto_display_title(
+                doc_type_name=title_base,
+                is_external=doc.is_external_institution,
+                is_amended=amend_hint.is_amended_or_addendum,
+            )
+            doc.save(update_fields=["auto_display_title", "updated_at"])
+
+    record_audit_event(
+        action="SEGMENT_CLASSIFIED",
+        target_type="SourceDocument",
+        target_id=doc.id,
+        actor_type="SYSTEM",
+        application_code=doc.application.app_code,
+        metadata={
+            "segments": [
+                {"pages": f"{s.start_page}-{s.end_page}", "type": s.document_type.code}
+                for s in segments
+            ]
+        },
+    )
+
+    last_run: ExtractionRun | None = None
+    for seg in segments:
+        run = extract_segment(seg, llm_client=llm_client)
+        if run is not None:
+            last_run = run
+    return last_run
 
 
 def _persist_histopathology_observations(

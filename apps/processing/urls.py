@@ -2,10 +2,16 @@
 
 from django.urls import path
 
-from apps.processing.views import DocumentProcessView, DocumentStatusView, HealthCheckView
+from apps.processing.views import (
+    DocumentProcessView,
+    DocumentStatusView,
+    HealthCheckView,
+    RetryFailedJobsView,
+)
 
 urlpatterns = [
     path("health/", HealthCheckView.as_view(), name="v1-health"),
+    path("processing/retry-failed/", RetryFailedJobsView.as_view(), name="v1-retry-failed"),
     path(
         "documents/<uuid:document_id>/process/",
         DocumentProcessView.as_view(),

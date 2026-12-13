@@ -78,7 +78,10 @@
     <div class="panel-header">
       <div>
         <strong>{{ segment.document_type.name }}</strong>
-        <span style="color:var(--muted);">({{ document.original_filename }})</span>
+        <span style="color:var(--muted);">({{ document.auto_display_title|default:document.original_filename }})</span>
+        <a href="{% url 'ui-manage-segments' document_id=document.id %}" style="font-size:0.85rem; margin-left:0.4rem;">
+          Adjust Sections
+        </a>
       </div>
       <div style="display:flex; gap:0.35rem; align-items:center;">
         <button type="button" class="btn" onclick="prevPage()">Prev</button>

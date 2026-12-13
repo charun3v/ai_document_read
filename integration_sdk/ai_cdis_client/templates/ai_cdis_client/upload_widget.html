@@ -1,0 +1,44 @@
+<div class="aicdis-upload-zone" id="aicdisDropzone"
+     style="border:2px dashed #8c959f; border-radius:8px; padding:1rem; background:#f6f8fa;">
+  <form method="post" action="{{ upload_url }}" enctype="multipart/form-data">
+    {% csrf_token %}
+    <input type="hidden" name="uhid" value="{{ patient_uhid }}">
+    <p style="margin-top:0;">
+      <strong>Upload Clinical Documents</strong> (PDFs, scans, or photos — type detected automatically)
+    </p>
+    <input type="file" id="aicdisFiles" name="files" multiple
+           accept="application/pdf,image/jpeg,image/png,image/tiff,.docx">
+    <label style="margin-left:0.5rem;">
+      <input type="file" name="camera_capture" accept="image/*" capture="environment" style="display:none;"
+             onchange="this.form.submit()">
+      <span class="btn" style="cursor:pointer;">Mobile Camera</span>
+    </label>
+    <p style="font-size:0.85rem; color:#57606a; margin-bottom:0.5rem;">
+      Tip: Drag and drop files here, select multiple scans, or paste an image from clipboard (Ctrl+V).
+    </p>
+    <button type="submit" class="btn btn-primary">Upload</button>
+  </form>
+</div>
+<script>
+  (function () {
+    const zone = document.getElementById("aicdisDropzone");
+    const input = document.getElementById("aicdisFiles");
+    if (!zone || !input) return;
+    zone.addEventListener("dragover", function (e) { e.preventDefault(); zone.style.borderColor = "#0969da"; });
+    zone.addEventListener("dragleave", function () { zone.style.borderColor = "#8c959f"; });
+    zone.addEventListener("drop", function (e) {
+      e.preventDefault();
+      zone.style.borderColor = "#8c959f";
+      if (e.dataTransfer && e.dataTransfer.files.length) {
+        input.files = e.dataTransfer.files;
+      }
+    });
+    document.addEventListener("paste", function (e) {
+      if (!e.clipboardData || !e.clipboardData.files.length) return;
+      const dt = new DataTransfer();
+      Array.from(input.files).forEach(f => dt.items.add(f));
+      Array.from(e.clipboardData.files).forEach(f => dt.items.add(f));
+      input.files = dt.files;
+    });
+  })();
+</script>

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.0-phase5] - 2026-12-13
+### Added
+- Implemented multi-document PDF boundary detection (`ai_engine/segmentation/page_segmenter.py`) and page-scoped per-segment extraction (`extract_segment`)
+- Implemented manual segment split, merge, and reclassification APIs (`/segments/split/`, `/segments/merge/`, `/segments/<id>/`) and browser UI (`/review/documents/<id>/segments/`)
+- Added smart rescan duplicate detection (`RESCANNED_DUPLICATE`), automatic amended/addendum linking (`AMENDS`/`ADDENDUM_TO`), and `auto_display_title` generation (`ai_engine/validation/duplicate_detector.py`)
+- Added `POST /api/v1/documents/register-bulk/`, priority Celery queue routing (`urgent_queue`, `ocr_queue`, `bulk_queue`), `POST /api/v1/processing/retry-failed/`, and reusable `{% aicdis_upload_widget %}` (drag-drop, multi-file, camera capture, clipboard paste)
+- Verified all 17 Essential Acceptance Scenarios (`39/39` pytest tests passing; `ruff` and `mypy` clean across 144 files)
+
 ## [0.5.0-phase4-mvp] - 2026-12-13
 ### Added
 - Created `apps/integrations` (`IntegrationReceipt` append-only model, `POST /api/v1/population-preview/`, `POST /api/v1/integration-receipts/`) with draft/existing discrepancy detection and amended-report provenance flags
