@@ -45,8 +45,15 @@
 ## Phase 6 — Expanded Oncology Extraction (Completed & Verified)
 - [x] Schemas & extractors for MRI, PET-CT, IHC, Molecular Pathology, Operative Notes, Chemotherapy, EBRT, Brachytherapy, and Discharge Summaries
 - [x] Disease-specific oncology pathology extensions (Paediatric tumours, CNS, Breast, H&N, Thoracic, GI, GU, Gyn, Sarcoma, Haematolymphoid)
-- [ ] Commit and push Phase 6 to `origin/main`
+- [x] Commit and push Phase 6 to `origin/main` (`cc8297e`)
 
-## Phase 7 — Clinical Intelligence (Next After Approval)
-- [ ] Longitudinal patient clinical timeline & lab trend views
-- [ ] Serial imaging lesion tracking (clinician-confirmed matching), clinician-editable summaries, missing-information checklists, and patient-scoped clinical Q&A search
+## Phase 7 — Clinical Intelligence (Completed & Verified)
+- [x] Longitudinal patient clinical timeline & lab trend views
+- [x] Serial imaging lesion tracking (clinician-confirmed matching), clinician-editable summaries, missing-information checklists, and patient-scoped clinical Q&A search
+- [x] Screen 3 Patient Clinical Overview UI (`/review/patients/<uhid>/overview/`)
+- [ ] Commit and push Phase 7 to `origin/main`
+
+## Phase 8 — Advanced Interoperability & Learning (Next After Approval)
+- [ ] HL7 FHIR R4 mappers (`DocumentReference`, `DiagnosticReport`, `Observation`, `Condition`, `Procedure`, `Provenance`, `AuditEvent`)
+- [ ] Structured LIS/RIS ingestion adapters & extraction correction analytics dashboard
+- [ ] Optional versioned clinical reference guideline knowledge base (separate from patient extraction)

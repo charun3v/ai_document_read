@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.0-phase7] - 2026-12-13
+### Added
+- Created `apps/clinical_intelligence` (`LesionTrackingLink`, `CompletenessChecklistConfig`, `ClinicalSummaryDraft`) with initial Django migrations
+- Implemented longitudinal verified timeline (`build_patient_timeline`) strictly separating `event_date`, `report_date`, `upload_date`, and `verification_date`
+- Implemented date-wise lab trend tracking (`build_lab_trends`), clinician-confirmed serial lesion matching (`confirm_lesion_match`), and configurable missing-information checklists (`BREAST`, `HEAD_AND_NECK`, `CNS`, `PAEDIATRIC`)
+- Implemented traceable clinician-editable clinical summaries (`MDT`, `PREVIOUS_RT`, `REIRRADIATION`, etc.) and strictly UHID-isolated patient document search
+- Added Screen 3 Patient Clinical Overview UI (`/review/patients/<uhid>/overview/`) and REST APIs (`/timeline/`, `/lab-trends/`, `/serial-imaging/`, `/completeness/`, `/summaries/`, `/search/`)
+- Verified `52/52` pytest tests passing (`ruff` and `mypy` clean across 171 files)
+
 ## [0.7.0-phase6] - 2026-12-13
 ### Added
 - Added Pydantic v2 clinical schemas for MRI (`imaging.mri_report.v1`), PET-CT (`imaging.pet_ct_report.v1`), IHC (`pathology.ihc.v1`), Molecular Pathology (`pathology.molecular.v1`), Disease-Site Histopathology (`pathology.histopathology.v2`), Operative Notes (`treatment.operative_note.v1`), Chemotherapy (`treatment.chemotherapy.v1`), EBRT (`treatment.radiotherapy.v1`), Brachytherapy (`treatment.brachytherapy.v1`), and Discharge Summaries (`clinical.discharge_summary.v1`)

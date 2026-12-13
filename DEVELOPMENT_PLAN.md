@@ -11,7 +11,7 @@
 | **Phase 4 (MVP)** | `ai_cdis_client` integration SDK, **Paediatric MDT** mappings, **Populate from Documents**, conflict/draft preservation, idempotent atomic save, receipts, MVP acceptance tests | **Completed & Verified** |
 | **Phase 5** | Bulk/camera/scanner upload, multi-doc PDF segmentation + split/merge UI, near-duplicate & amended report linking, priority queues | **Completed & Verified (All 17 Scenarios)** |
 | **Phase 6** | MRI, PET-CT, IHC, Molecular pathology, Operative notes, Chemo/EBRT/Brachytherapy records, Discharge summaries, disease-site schemas | **Completed & Verified** |
-| **Phase 7** | Longitudinal timelines, lab trends, serial imaging comparison, clinician-editable summaries, missing-info checklists, patient doc search | Pending |
+| **Phase 7** | Longitudinal timelines, lab trends, serial imaging comparison, clinician-editable summaries, missing-info checklists, patient doc search | **Completed & Verified** |
 | **Phase 8** | LIS/RIS ingestion, FHIR interfaces, correction analytics, optional guideline pgvector KB, controlled model evaluation | Pending |
 
 ## Phase 0 Checklist

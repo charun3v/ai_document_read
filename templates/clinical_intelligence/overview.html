@@ -1,0 +1,71 @@
+{% extends "review/base.html" %}
+{% block title %}Clinical Overview — {{ patient.display_uhid }}{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+    <h1>Patient Clinical Overview — UHID: {{ patient.display_uhid }}</h1>
+    <div>
+      {% if conflicts %}
+        <span class="badge badge-danger">{{ conflicts }} Identity Conflict(s)</span>
+      {% endif %}
+      <span class="badge badge-warn">{{ pending_docs }} Pending Review</span>
+    </div>
+  </div>
+
+  <!-- Patient-scoped clinical search -->
+  <form method="get" style="margin:0.75rem 0; display:flex; gap:0.5rem;">
+    <input type="text" name="q" value="{{ search_query }}" placeholder="Search this patient's records (e.g., baseline creatinine, previous RT dose)..." style="flex:1; padding:0.45rem;">
+    <button type="submit" class="btn btn-primary">Search Patient Records</button>
+  </form>
+  {% if search_result %}
+    <div style="background:#fff; border:1px solid var(--border); padding:0.8rem; border-radius:6px; margin-bottom:1rem;">
+      <strong>Search Answer:</strong> {{ search_result.answer }}
+    </div>
+  {% endif %}
+
+  <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
+    <section style="background:#fff; border:1px solid var(--border); border-radius:8px; padding:0.9rem;">
+      <h2 style="margin-top:0;">Recent Verified Lab Trends</h2>
+      {% for t in trends %}
+        <div style="margin-bottom:0.5rem;">
+          <strong>{{ t.concept_code }}:</strong>
+          {{ t.latest_verified.original_value }} {{ t.latest_verified.original_unit }}
+          ({{ t.latest_verified.observation_date|default:"Date unknown" }})
+        </div>
+      {% empty %}
+        <p style="color:var(--muted);">No verified laboratory trends yet.</p>
+      {% endfor %}
+    </section>
+
+    <section style="background:#fff; border:1px solid var(--border); border-radius:8px; padding:0.9rem;">
+      <h2 style="margin-top:0;">Documentation Checklist ({{ checklist.disease_site }})</h2>
+      {% for item in checklist.items %}
+        <div>
+          {% if item.status == "DOCUMENTED_AND_VERIFIED" %}
+            <span class="badge badge-ok">Verified</span>
+          {% else %}
+            <span class="badge badge-warn">Not documented</span>
+          {% endif %}
+          {{ item.label }}
+        </div>
+      {% endfor %}
+      <p style="font-size:0.85rem; color:var(--muted); margin-bottom:0;">{{ checklist.caveat }}</p>
+    </section>
+  </div>
+
+  <section style="background:#fff; border:1px solid var(--border); border-radius:8px; padding:0.9rem; margin-top:1rem;">
+    <h2 style="margin-top:0;">Verified Clinical Timeline</h2>
+    {% for ev in timeline %}
+      <div style="border-top:1px solid var(--border); padding:0.45rem 0;">
+        <strong>{{ ev.event_date|default:"Event date unknown" }}</strong>
+        <span class="badge">{{ ev.category }}</span>
+        {{ ev.concept_code }}: {{ ev.value }} {{ ev.unit }}
+        <span style="color:var(--muted); font-size:0.85rem;">[{{ ev.source.filename }}, p.{{ ev.source.page_number }}]</span>
+      </div>
+    {% empty %}
+      <p style="color:var(--muted);">No verified clinical events recorded yet.</p>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}
