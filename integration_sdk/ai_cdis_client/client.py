@@ -81,8 +81,9 @@ class AICDISClient:
             self.config.secret,
             algorithm="HS256",
         )
+        sign_path = path.split("?", 1)[0]
         body_sha = hashlib.sha256(body_bytes).hexdigest()
-        canonical = f"{method.upper()}\n{path}\n{now}\n{body_sha}".encode()
+        canonical = f"{method.upper()}\n{sign_path}\n{now}\n{body_sha}".encode()
         sig = hmac.new(self.config.secret.encode("utf-8"), canonical, hashlib.sha256).hexdigest()
 
         headers = {
@@ -235,3 +236,115 @@ class AICDISClient:
             actor_role=actor_role,
             idempotency_key=idempotency_key,
         )
+
+    def get_document_status(
+        self,
+        document_id: str,
+        *,
+        actor_id: str = "system",
+        actor_role: str = "RESIDENT",
+    ) -> dict[str, Any]:
+        """Retrieve processing status and detected segments for one registered document."""
+        return self._request(
+            "GET",
+            f"/api/v1/documents/{document_id}/status/",
+            actor_id=actor_id,
+            actor_role=actor_role,
+        )
+
+    def process_document(
+        self,
+        document_id: str,
+        *,
+        priority: str = "URGENT",
+        actor_id: str = "clinician",
+        actor_role: str = "RESIDENT",
+    ) -> dict[str, Any]:
+        """Trigger or retry processing for a registered document."""
+        return self._request(
+            "POST",
+            f"/api/v1/documents/{document_id}/process/",
+            payload={"priority": priority},
+            actor_id=actor_id,
+            actor_role=actor_role,
+        )
+
+    def get_document_extractions(
+        self,
+        document_id: str,
+        *,
+        include_evidence: bool = True,
+        actor_id: str = "clinician",
+        actor_role: str = "RESIDENT",
+    ) -> dict[str, Any]:
+        """Retrieve structured clinical observations and evidence for one document."""
+        inc = "true" if include_evidence else "false"
+        return self._request(
+            "GET",
+            f"/api/v1/documents/{document_id}/extractions/?include_evidence={inc}",
+            actor_id=actor_id,
+            actor_role=actor_role,
+        )
+
+    def get_patient_extractions(
+        self,
+        master_patient_id: str,
+        *,
+        doc_types: list[str] | None = None,
+        actor_id: str = "clinician",
+        actor_role: str = "RESIDENT",
+    ) -> dict[str, Any]:
+        """Retrieve available extracted observations for a master patient ID."""
+        query = f"?doc_types={','.join(doc_types)}" if doc_types else ""
+        return self._request(
+            "GET",
+            f"/api/v1/patients/{master_patient_id}/available-extractions/{query}",
+            actor_id=actor_id,
+            actor_role=actor_role,
+        )
+
+    def submit_review(
+        self,
+        *,
+        document_id: str,
+        decisions: list[dict[str, Any]],
+        session_id: str | None = None,
+        actor_id: str = "clinician",
+        actor_role: str = "RESIDENT",
+        idempotency_key: str | None = None,
+    ) -> dict[str, Any]:
+        """Submit human-in-the-loop verification decisions back to AI-CDIS."""
+        payload: dict[str, Any] = {
+            "document_id": document_id,
+            "decisions": decisions,
+        }
+        if session_id:
+            payload["session_id"] = session_id
+        return self._request(
+            "POST",
+            "/api/v1/reviews/",
+            payload=payload,
+            actor_id=actor_id,
+            actor_role=actor_role,
+            idempotency_key=idempotency_key or str(uuid4()),
+        )
+
+    def health_check(self) -> dict[str, Any]:
+        """Ping AI-CDIS health endpoint without authentication requirements."""
+        self._check_available()
+        url = f"{self.config.base_url}/api/v1/health/"
+        try:
+            resp = (
+                self._http_client.request("GET", url, timeout=self.config.timeout_seconds)
+                if self._http_client is not None
+                else httpx.request("GET", url, timeout=self.config.timeout_seconds)
+            )
+            if resp.status_code >= 500:
+                self._record_failure()
+                raise AICDISUnavailableError(f"AI-CDIS returned HTTP {resp.status_code}")
+            self._record_success()
+            resp.raise_for_status()
+            return dict(resp.json())
+        except (httpx.ConnectError, httpx.TimeoutException, httpx.NetworkError) as exc:
+            self._record_failure()
+            raise AICDISUnavailableError(f"AI-CDIS unreachable: {type(exc).__name__}") from exc

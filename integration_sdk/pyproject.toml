@@ -6,10 +6,10 @@ build-backend = "setuptools.build_meta"
 name = "ai-cdis-client"
 version = "0.1.0"
 description = "Reusable fail-open Django integration SDK for AI-CDIS host hospital applications"
-requires-python = ">=3.10,<3.14"
+requires-python = ">=3.10,<3.16"
 license = { text = "MIT" }
 dependencies = [
-    "Django>=4.2,<6.0",
+    "Django>=4.2,<7.0",
     "httpx>=0.27.0,<0.30",
     "PyJWT>=2.8.0,<3.0",
 ]

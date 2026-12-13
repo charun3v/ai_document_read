@@ -69,9 +69,10 @@ class DocumentExtractionsView(APIView):
         doc = get_object_or_404(
             SourceDocument, id=document_id, application=principal.application
         )
+        target_doc = doc.resolve_canonical_document()
         include_evidence = request.query_params.get("include_evidence", "true").lower() != "false"
         obs_qs = (
-            ExtractedObservation.objects.filter(document=doc)
+            ExtractedObservation.objects.filter(document=target_doc)
             .select_related("extraction_run__schema_version")
             .prefetch_related("evidence_items")
         )
@@ -79,13 +80,15 @@ class DocumentExtractionsView(APIView):
         if segment_id:
             obs_qs = obs_qs.filter(segment_id=UUID(segment_id))
 
-        id_check = getattr(doc, "identity_check", None)
+        id_check = getattr(target_doc, "identity_check", None)
         return Response(
             {
                 "document_id": str(doc.id),
-                "identity_status": doc.identity_status,
+                "canonical_document_id": str(target_doc.id),
+                "is_duplicate": target_doc.id != doc.id,
+                "identity_status": target_doc.identity_status,
                 "blocked_for_clinical_population": (
-                    doc.identity_status in BLOCKING_IDENTITY_STATES
+                    target_doc.identity_status in BLOCKING_IDENTITY_STATES
                     and not (id_check and id_check.override_reason)
                 ),
                 "patient_identity_check": (

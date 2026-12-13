@@ -130,6 +130,17 @@ class SourceDocument(models.Model):
     def __str__(self) -> str:
         return f"{self.original_filename} ({self.id})"
 
+    def resolve_canonical_document(self) -> SourceDocument:
+        """Follow EXACT_DUPLICATE link within the same patient so duplicates reuse results."""
+        rel = (
+            self.outgoing_relationships.filter(relationship_type=RelationshipType.EXACT_DUPLICATE)
+            .select_related("to_document")
+            .first()
+        )
+        if rel and rel.to_document.master_patient_id == self.master_patient_id:
+            return rel.to_document
+        return self
+
 
 class RelationshipType(models.TextChoices):
     EXACT_DUPLICATE = "EXACT_DUPLICATE", "Exact duplicate"

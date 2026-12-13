@@ -162,22 +162,25 @@ class DocumentStatusView(APIView):
         doc = get_object_or_404(
             SourceDocument, id=document_id, application=principal.application
         )
-        latest_job = doc.processing_jobs.first()
+        target_doc = doc.resolve_canonical_document()
+        latest_job = target_doc.processing_jobs.first()
         proc_status = latest_job.status if latest_job else None
         user_label = map_user_facing_label(
-            ingest_status=doc.ingest_status,
+            ingest_status=target_doc.ingest_status,
             processing_status=proc_status,
-            review_status=doc.review_status,
-            identity_status=doc.identity_status,
+            review_status=target_doc.review_status,
+            identity_status=target_doc.identity_status,
         )
         return Response(
             {
                 "document_id": str(doc.id),
-                "ingest_status": doc.ingest_status,
+                "canonical_document_id": str(target_doc.id),
+                "is_duplicate": target_doc.id != doc.id,
+                "ingest_status": target_doc.ingest_status,
                 "processing_status": proc_status or ProcessingStatus.PENDING,
-                "review_status": doc.review_status,
-                "identity_status": doc.identity_status,
-                "page_count": doc.page_count,
+                "review_status": target_doc.review_status,
+                "identity_status": target_doc.identity_status,
+                "page_count": target_doc.page_count,
                 "user_label": user_label,
             }
         )
