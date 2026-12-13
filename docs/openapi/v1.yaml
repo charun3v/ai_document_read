@@ -1,0 +1,395 @@
+openapi: 3.1.0
+info:
+  title: AI Clinical Document Intelligence Service (AI-CDIS) API
+  version: 1.0.0-draft
+  description: >
+    Standardized REST API v1 enabling hospital Django/PostgreSQL applications
+    (starting with Paediatric MDT) to register clinical documents, track
+    asynchronous extraction, preview form population, submit human verification,
+    and record persistence receipts.
+servers:
+  - url: https://ai-cdis.hospital.local/api/v1
+    description: Hospital LAN Production Endpoint
+  - url: http://127.0.0.1:8000/api/v1
+    description: Local Development Endpoint
+
+security:
+  - ServiceJWT: []
+    AppIdHeader: []
+    HmacSignature: []
+
+paths:
+  /health/:
+    get:
+      summary: Service liveness and component readiness
+      security: []
+      responses:
+        "200":
+          description: Service status (ok or degraded)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /documents/register/:
+    post:
+      summary: Register an uploaded clinical document or secure retrieval reference
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/IdempotencyKeyOptional"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DocumentRegisterRequest"
+      responses:
+        "201":
+          description: Document registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentRegisterResponse"
+        "200":
+          description: Existing duplicate or idempotent match returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentRegisterResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /documents/{document_id}/process/:
+    post:
+      summary: Trigger or retry asynchronous processing
+      parameters:
+        - $ref: "#/components/parameters/DocumentId"
+        - $ref: "#/components/parameters/CorrelationId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                priority:
+                  type: string
+                  enum: [URGENT, NORMAL, BULK]
+                  default: NORMAL
+                force_reprocess:
+                  type: boolean
+                  default: false
+      responses:
+        "202":
+          description: Processing job queued
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /documents/{document_id}/status/:
+    get:
+      summary: Retrieve separated ingestion, processing, review, and identity status
+      parameters:
+        - $ref: "#/components/parameters/DocumentId"
+      responses:
+        "200":
+          description: Document status summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentStatusResponse"
+
+  /documents/{document_id}/segments/:
+    get:
+      summary: Retrieve detected logical document segments
+      parameters:
+        - $ref: "#/components/parameters/DocumentId"
+      responses:
+        "200":
+          description: List of segments
+
+  /documents/{document_id}/extractions/:
+    get:
+      summary: Retrieve canonical extraction results and source evidence
+      parameters:
+        - $ref: "#/components/parameters/DocumentId"
+      responses:
+        "200":
+          description: Canonical extraction payload
+
+  /patients/{uhid}/available-extractions/:
+    get:
+      summary: Retrieve authorized verified/ready extractions for a patient
+      parameters:
+        - name: uhid
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paginated available observations for patient
+
+  /population-preview/:
+    post:
+      summary: Generate draft form population proposals and conflict flags
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [master_patient_id, target_app, target_form, field_mappings]
+              properties:
+                master_patient_id:
+                  type: string
+                target_app:
+                  type: string
+                target_form:
+                  type: string
+                disease_site_hint:
+                  type: string
+                field_mappings:
+                  type: array
+                  items:
+                    type: object
+                existing_verified_data:
+                  type: object
+                current_draft_data:
+                  type: object
+      responses:
+        "200":
+          description: Field proposals and conflicts
+
+  /reviews/:
+    post:
+      summary: Submit human verification decisions
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/IdempotencyKeyRequired"
+      responses:
+        "200":
+          description: Review events recorded
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /integration-receipts/:
+    post:
+      summary: Confirm destination application PostgreSQL persistence
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/IdempotencyKeyRequired"
+      responses:
+        "201":
+          description: Receipt recorded
+
+  /documents/{document_id}/evidence/:
+    get:
+      summary: Retrieve short-lived page image reference and highlight coordinates
+      parameters:
+        - $ref: "#/components/parameters/DocumentId"
+      responses:
+        "200":
+          description: Evidence payload
+
+  /documents/{document_id}/audit/:
+    get:
+      summary: Retrieve authorized append-only audit trail for a document
+      parameters:
+        - $ref: "#/components/parameters/DocumentId"
+      responses:
+        "200":
+          description: Chronological audit events
+
+components:
+  securitySchemes:
+    ServiceJWT:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    AppIdHeader:
+      type: apiKey
+      in: header
+      name: X-App-Id
+    HmacSignature:
+      type: apiKey
+      in: header
+      name: X-Signature
+
+  parameters:
+    DocumentId:
+      name: document_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKeyOptional:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKeyRequired:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status, components]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        components:
+          type: object
+          additionalProperties:
+            type: string
+
+    DocumentRegisterRequest:
+      type: object
+      required:
+        - source_doc_id
+        - master_patient_id
+        - sha256
+        - original_filename
+        - mime_type
+        - upload_timestamp
+        - uploader_id
+        - uploader_role
+      properties:
+        source_doc_id:
+          type: string
+        master_patient_id:
+          type: string
+          description: Unique institutional UHID
+        local_patient_id:
+          type: string
+        patient_context:
+          type: object
+          properties:
+            full_name:
+              type: string
+            dob:
+              type: string
+              format: date
+            age_years:
+              type: number
+            sex:
+              type: string
+            disease_site_hint:
+              type: string
+        sha256:
+          type: string
+          pattern: "^[a-fA-F0-9]{64}$"
+        original_filename:
+          type: string
+        mime_type:
+          type: string
+        file_size_bytes:
+          type: integer
+        upload_timestamp:
+          type: string
+          format: date-time
+        uploader_id:
+          type: string
+        uploader_role:
+          type: string
+          enum: [FRONT_DESK, NURSING, DATA_ENTRY, RESIDENT, CONSULTANT, ADMIN]
+        encounter_id:
+          type: string
+        processing_mode:
+          type: string
+          enum: [AUTO, MANUAL, URGENT]
+          default: AUTO
+        retrieval_url:
+          type: string
+          format: uri
+        retrieval_expires_at:
+          type: string
+          format: date-time
+
+    DocumentRegisterResponse:
+      type: object
+      required: [document_id, ingest_status, is_duplicate, user_label]
+      properties:
+        document_id:
+          type: string
+          format: uuid
+        ingest_status:
+          type: string
+          enum: [UPLOADED, REGISTERED, UNAVAILABLE, INVALID, REJECTED]
+        is_duplicate:
+          type: boolean
+        duplicate_of_document_id:
+          type: string
+          format: uuid
+          nullable: true
+        processing_job_id:
+          type: string
+          format: uuid
+          nullable: true
+        user_label:
+          type: string
+          enum: [Uploaded, Processing, "Ready for review", "Needs attention", Verified, "Processing failed"]
+
+    DocumentStatusResponse:
+      type: object
+      required: [document_id, ingest_status, processing_status, review_status, identity_status, user_label]
+      properties:
+        document_id:
+          type: string
+          format: uuid
+        ingest_status:
+          type: string
+        processing_status:
+          type: string
+        review_status:
+          type: string
+        identity_status:
+          type: string
+        user_label:
+          type: string
+
+    ApiError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, correlation_id]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            correlation_id:
+              type: string
+            details:
+              type: object
+
+  responses:
+    ErrorResponse:
+      description: Structured error envelope
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"

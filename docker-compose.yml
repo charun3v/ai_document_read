@@ -1,0 +1,47 @@
+# Local development & hospital-LAN container stack for AI-CDIS infrastructure
+# Usage: docker compose up -d postgres valkey
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: aicdis_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-aicdis_db}
+      POSTGRES_USER: ${POSTGRES_USER:-aicdis_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aicdis_dev_password}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - ./local_data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aicdis_user} -d ${POSTGRES_DB:-aicdis_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    container_name: aicdis_valkey
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - ./local_data/valkey:/data
+    command: ["valkey-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Optional offline antivirus scanning daemon (enable via: docker compose --profile security up -d)
+  clamav:
+    image: clamav/clamav:stable
+    container_name: aicdis_clamav
+    profiles: ["security"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3310:3310"
+    volumes:
+      - ./local_data/clamav:/var/lib/clamav

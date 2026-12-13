@@ -1,0 +1,41 @@
+{
+  "reporting_institution": "Synthetic Paediatric Oncology Lab",
+  "is_external_institution": false,
+  "accession_number": "SYN-LAB-2026-0001",
+  "specimen_type": "Whole Blood (EDTA)",
+  "collection_date": "2026-11-18",
+  "result_date": "2026-11-18",
+  "patient_age_reported": "4 years",
+  "observations": [
+    {
+      "reported_name": "Haemoglobin",
+      "standardized_name": "haemoglobin",
+      "loinc_code": "718-7",
+      "presence_state": "PRESENT",
+      "numeric_value": 9.8,
+      "original_unit": "g/dL",
+      "standardized_value": 9.8,
+      "standardized_unit": "g/dL",
+      "reference_range_text": "11.5 - 13.5",
+      "reference_low": 11.5,
+      "reference_high": 13.5,
+      "abnormality_flag": "LOW",
+      "result_origin": "REPORTED"
+    },
+    {
+      "reported_name": "Absolute Neutrophil Count",
+      "standardized_name": "anc",
+      "loinc_code": "751-8",
+      "presence_state": "PRESENT",
+      "numeric_value": 1.4,
+      "original_unit": "10^3/uL",
+      "standardized_value": 1400.0,
+      "standardized_unit": "cells/uL",
+      "reference_range_text": "1500 - 8000",
+      "reference_low": 1500.0,
+      "reference_high": 8000.0,
+      "abnormality_flag": "LOW",
+      "result_origin": "REPORTED"
+    }
+  ]
+}

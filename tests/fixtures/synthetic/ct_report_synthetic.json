@@ -1,0 +1,28 @@
+{
+  "modality": "CT",
+  "anatomical_region": "Thorax and Abdomen",
+  "examination_date": "2026-11-15",
+  "contrast_used": true,
+  "clinical_indication": "Baseline staging for synthetic left renal mass",
+  "reporting_institution": "Synthetic Diagnostic Radiology",
+  "is_external_institution": false,
+  "lesions": [
+    {
+      "lesion_identifier": "L1",
+      "anatomical_location": "Kidney",
+      "laterality": "LEFT",
+      "dimensions_mm": [78.0, 64.0, 71.0],
+      "certainty": "CONFIRMED",
+      "invasion_notes": "Renal vein patent; no IVC thrombus."
+    },
+    {
+      "lesion_identifier": "L2",
+      "anatomical_location": "Lung - Right Lower Lobe",
+      "laterality": "RIGHT",
+      "dimensions_mm": [4.0],
+      "certainty": "SUSPECTED",
+      "invasion_notes": "Indeterminate 4 mm subpleural nodule; clinical correlation advised."
+    }
+  ],
+  "impression": "Large left renal mass consistent with primary neoplasm. Tiny indeterminate RLL nodule."
+}

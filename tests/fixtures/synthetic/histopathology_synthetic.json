@@ -1,0 +1,23 @@
+{
+  "reporting_institution": "Synthetic External Pathology Centre",
+  "is_external_institution": true,
+  "pathology_review_type": "OUTSIDE_ORIGINAL",
+  "accession_number": "SYN-PATH-2026-0042",
+  "specimen_collection_date": "2026-11-10",
+  "report_date": "2026-11-14",
+  "specimens": [
+    {
+      "specimen_label": "Specimen A: Left renal mass trucut biopsy",
+      "procedure": "Core needle biopsy",
+      "primary_site": "Kidney",
+      "laterality": "LEFT",
+      "histological_diagnosis": "Nephroblastoma (Wilms tumour), triphasic",
+      "histological_subtype": "Favourable histology (no anaplasia identified)",
+      "lymphovascular_invasion": "NOT_REPORTED",
+      "perineural_invasion": "NOT_REPORTED",
+      "extranodal_extension": "NOT_APPLICABLE"
+    }
+  ],
+  "final_diagnosis_text": "Left renal mass biopsy: Wilms tumour without anaplastic features in sampled cores.",
+  "recommended_further_tests": ["In-house slide review recommended prior to MDT planning"]
+}
