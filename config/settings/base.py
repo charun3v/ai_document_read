@@ -49,6 +49,8 @@ INSTALLED_APPS = [
     "apps.review",
     "apps.integrations",
     "apps.clinical_intelligence",
+    "apps.terminology",
+    "apps.administration",
 ]
 
 MIDDLEWARE = [

@@ -51,9 +51,15 @@
 - [x] Longitudinal patient clinical timeline & lab trend views
 - [x] Serial imaging lesion tracking (clinician-confirmed matching), clinician-editable summaries, missing-information checklists, and patient-scoped clinical Q&A search
 - [x] Screen 3 Patient Clinical Overview UI (`/review/patients/<uhid>/overview/`)
-- [ ] Commit and push Phase 7 to `origin/main`
+- [x] Commit and push Phase 7 to `origin/main` (`68eeee2`)
 
-## Phase 8 — Advanced Interoperability & Learning (Next After Approval)
-- [ ] HL7 FHIR R4 mappers (`DocumentReference`, `DiagnosticReport`, `Observation`, `Condition`, `Procedure`, `Provenance`, `AuditEvent`)
-- [ ] Structured LIS/RIS ingestion adapters & extraction correction analytics dashboard
-- [ ] Optional versioned clinical reference guideline knowledge base (separate from patient extraction)
+## Phase 8 — Advanced Interoperability & Learning (Completed & Verified)
+- [x] HL7 FHIR R4 mappers (`DocumentReference`, `DiagnosticReport`, `Observation`, `Condition`, `Procedure`, `Provenance`, `AuditEvent`)
+- [x] Structured LIS/HL7 ORU ingestion, deterministic staging separation, & PHI-free extraction correction analytics
+- [x] Versioned clinical reference guideline KB (`ClinicalGuidelineDocument`) with activation & rollback isolated from patient records
+- [ ] Commit and push Phase 8 to `origin/main`
+
+## Production & Pilot Readiness (Next)
+- [ ] Start PostgreSQL 16 + Valkey 8 (`docker compose up -d postgres valkey`) and run live `migrate` + Celery workers
+- [ ] Curate de-identified clinical evaluation corpus and benchmark Qwen vs MedGemma on production GPU hardware
+- [ ] Integrate `ai-cdis-client` into the live **Paediatric MDT** repository

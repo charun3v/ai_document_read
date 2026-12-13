@@ -18,5 +18,7 @@ urlpatterns = [
     path("api/v1/", include("apps.review.urls")),
     path("api/v1/", include("apps.integrations.urls")),
     path("api/v1/", include("apps.clinical_intelligence.urls")),
+    path("api/v1/", include("apps.terminology.urls")),
+    path("api/v1/", include("apps.administration.urls")),
     path("review/", include("apps.review.ui_urls")),
 ]

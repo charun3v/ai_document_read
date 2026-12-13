@@ -2,6 +2,7 @@
 
 from django.urls import path
 
+from apps.administration.views import admin_analytics_dashboard_view
 from apps.clinical_intelligence.ui_views import patient_clinical_overview_view
 from apps.review.ui_views import (
     manage_segments_view,
@@ -21,5 +22,10 @@ urlpatterns = [
         "patients/<str:uhid>/overview/",
         patient_clinical_overview_view,
         name="ui-patient-overview",
+    ),
+    path(
+        "admin/analytics/",
+        admin_analytics_dashboard_view,
+        name="ui-admin-analytics",
     ),
 ]

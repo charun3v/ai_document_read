@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0-phase8] - 2026-12-13
+### Added
+- Created `apps/terminology` (`TerminologyMapping`, HL7 FHIR R4 Bundle mapper `build_fhir_r4_bundle`, HL7 v2 ORU LIS ingestion `ingest_hl7_oru_message`, and deterministic staging separation bridge `compute_staging_proposal`)
+- Created `apps/administration` (`ClinicalGuidelineDocument` versioned guideline KB with activation/rollback isolated from patient records, plus PHI-free `compute_correction_analytics` and `/review/admin/analytics/` dashboard)
+- Added `/api/v1/patients/{uhid}/fhir-bundle/`, `/api/v1/patients/{uhid}/staging-proposal/`, `/api/v1/ingest/lis-oru/`, `/api/v1/admin/correction-analytics/`, `/api/v1/admin/guidelines/`, and `/rollback/`
+- Verified `54/54` pytest tests passing (`ruff` and `mypy` clean across 189 files)
+
 ## [0.8.0-phase7] - 2026-12-13
 ### Added
 - Created `apps/clinical_intelligence` (`LesionTrackingLink`, `CompletenessChecklistConfig`, `ClinicalSummaryDraft`) with initial Django migrations

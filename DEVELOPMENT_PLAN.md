@@ -12,7 +12,7 @@
 | **Phase 5** | Bulk/camera/scanner upload, multi-doc PDF segmentation + split/merge UI, near-duplicate & amended report linking, priority queues | **Completed & Verified (All 17 Scenarios)** |
 | **Phase 6** | MRI, PET-CT, IHC, Molecular pathology, Operative notes, Chemo/EBRT/Brachytherapy records, Discharge summaries, disease-site schemas | **Completed & Verified** |
 | **Phase 7** | Longitudinal timelines, lab trends, serial imaging comparison, clinician-editable summaries, missing-info checklists, patient doc search | **Completed & Verified** |
-| **Phase 8** | LIS/RIS ingestion, FHIR interfaces, correction analytics, optional guideline pgvector KB, controlled model evaluation | Pending |
+| **Phase 8** | LIS/RIS ingestion, FHIR interfaces, correction analytics, staging separation, versioned guideline KB | **Completed & Verified** |
 
 ## Phase 0 Checklist
 

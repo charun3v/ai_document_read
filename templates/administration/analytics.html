@@ -1,0 +1,52 @@
+{% extends "review/base.html" %}
+{% block title %}Extraction Analytics & Guideline Console{% endblock %}
+
+{% block content %}
+<div class="container">
+  <h1>Administrative Quality &amp; Reference Console</h1>
+  <p style="color:var(--muted);">Aggregate metrics only (zero patient identifiers displayed).</p>
+
+  <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:0.75rem; margin-bottom:1rem;">
+    <div style="background:#fff; border:1px solid var(--border); padding:0.75rem; border-radius:6px;">
+      <div>Total Field Reviews</div>
+      <strong>{{ analytics.total_review_events }}</strong>
+    </div>
+    <div style="background:#fff; border:1px solid var(--border); padding:0.75rem; border-radius:6px;">
+      <div>Accepted As-Is</div>
+      <strong>{{ analytics.accepted }}</strong>
+    </div>
+    <div style="background:#fff; border:1px solid var(--border); padding:0.75rem; border-radius:6px;">
+      <div>Edited / Rejected</div>
+      <strong>{{ analytics.edited }} / {{ analytics.rejected }}</strong>
+    </div>
+    <div style="background:#fff; border:1px solid var(--border); padding:0.75rem; border-radius:6px;">
+      <div>Correction Rate</div>
+      <strong>{{ analytics.correction_rate_percent }}%</strong>
+    </div>
+  </div>
+
+  <h2>Reference Guidelines (Isolated from Patient Extraction)</h2>
+  <table style="width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--border);">
+    <thead>
+      <tr style="background:#f0f3f6; text-align:left;">
+        <th style="padding:0.5rem;">Title</th>
+        <th style="padding:0.5rem;">Version</th>
+        <th style="padding:0.5rem;">Effective</th>
+        <th style="padding:0.5rem;">State</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for g in guidelines %}
+      <tr style="border-top:1px solid var(--border);">
+        <td style="padding:0.5rem;">{{ g.title }}</td>
+        <td style="padding:0.5rem;">{{ g.version }}</td>
+        <td style="padding:0.5rem;">{{ g.effective_date }}</td>
+        <td style="padding:0.5rem;"><span class="badge">{{ g.lifecycle_state }}</span></td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="4" style="padding:0.75rem; color:var(--muted);">No reference guidelines registered.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
