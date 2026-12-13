@@ -16,7 +16,7 @@ env = environ.Env(
     AICDIS_MAX_UPLOAD_MB=(int, 50),
     AICDIS_REQUIRE_HMAC_SIGNATURE=(bool, True),
     AICDIS_TOKEN_TTL_SECONDS=(int, 300),
-    AICDIS_INFERENCE_TIMEOUT_SECONDS=(int, 60),
+    AICDIS_INFERENCE_TIMEOUT_SECONDS=(int, 180),
     AICDIS_AUDIT_LOG_REDACT_PHI=(bool, True),
     CLAMAV_ENABLED=(bool, False),
 )
@@ -43,6 +43,9 @@ INSTALLED_APPS = [
     "apps.audit",
     "apps.documents",
     "apps.processing",
+    "apps.classification",
+    "apps.extraction",
+    "apps.evidence",
 ]
 
 MIDDLEWARE = [
@@ -94,9 +97,11 @@ AICDIS_AUDIT_LOG_REDACT_PHI = env.bool("AICDIS_AUDIT_LOG_REDACT_PHI")
 
 # Local AI Inference (LAN / Localhost only)
 OLLAMA_BASE_URL = env("OLLAMA_BASE_URL", default="http://127.0.0.1:11434")
-AICDIS_DEFAULT_TEXT_MODEL = env("AICDIS_DEFAULT_TEXT_MODEL", default="qwen2.5:7b-instruct")
+AICDIS_DEFAULT_TEXT_MODEL = env("AICDIS_DEFAULT_TEXT_MODEL", default="qwen2.5:3b")
 AICDIS_DEFAULT_VLM_MODEL = env("AICDIS_DEFAULT_VLM_MODEL", default="qwen2.5vl:7b")
 AICDIS_INFERENCE_TIMEOUT_SECONDS = env.int("AICDIS_INFERENCE_TIMEOUT_SECONDS")
+_RAW_NUM_GPU = env.str("AICDIS_OLLAMA_NUM_GPU", default="").strip()
+AICDIS_OLLAMA_NUM_GPU: int | None = int(_RAW_NUM_GPU) if _RAW_NUM_GPU else None
 
 # Optional Malware Scan
 CLAMAV_ENABLED = env.bool("CLAMAV_ENABLED")

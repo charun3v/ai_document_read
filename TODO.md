@@ -16,8 +16,14 @@
 - [ ] Commit and push Phase 0 + Phase 1 to `origin/main`
 - [ ] Start PostgreSQL 16 + Valkey 8 (or native Postgres) to verify live `migrate` & worker runtime
 
-## Phase 2 (Next After Approval)
-- [ ] Hierarchical document classifier (rule-based + local Ollama LLM fallback)
-- [ ] Deterministic table-first CBC / Renal & Biochemistry extractors + Histopathology & CT LLM extractors
-- [ ] Deterministic bounding-box evidence matcher + patient identity verification (`MATCHED`..`CONFIRMED_MISMATCH`)
-- [ ] Built-in golden-dataset evaluation harness (`evaluate_extraction`)
+## Phase 2 (Completed & Verified)
+- [x] Hierarchical document classifier (`LAB_CBC`, `LAB_RENAL_BIOCHEM`, `PATH_HISTOPATHOLOGY`, `IMG_CT_REPORT`, `UNCLASSIFIED`)
+- [x] Deterministic table-first CBC / Renal & Biochemistry extractors + Ollama Histopathology & CT extractors
+- [x] Deterministic bounding-box evidence matcher + paediatric-aware patient identity verification
+- [x] Golden-dataset evaluation harness (`evaluate_extraction`) + live `qwen2.5:3b` smoke benchmark
+- [ ] Commit and push Phase 2 to `origin/main`
+
+## Phase 3 (Next After Approval)
+- [ ] Reusable split-screen human verification UI (PDF.js viewer + HTMX review panel)
+- [ ] Section approval, individual critical-field confirmation, draft autosave, review session locking
+- [ ] Central review worklist & `POST /api/v1/reviews/` + `GET /api/v1/documents/{id}/evidence/` endpoints

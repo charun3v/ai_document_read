@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.0-phase2] - 2026-12-13
+### Added
+- Created `apps/classification`, `apps/extraction`, and `apps/evidence` with initial Django migrations
+- Implemented rule-based hierarchical classifier (`LAB_CBC`, `LAB_RENAL_BIOCHEM`, `PATH_HISTOPATHOLOGY`, `IMG_CT_REPORT`, `UNCLASSIFIED`)
+- Implemented deterministic table-first & unit-converting lab parser (`ai_engine/extractors/lab_table_parser.py`) with Hb plausibility checks
+- Implemented prompt-injection-hardened `OllamaClient` (`ai_engine/llm/client.py`) and Pydantic-validated Histopathology & CT extractors
+- Implemented deterministic `0..1000` bounding-box evidence aligner (`ai_engine/evidence/bbox_aligner.py`) and paediatric-aware patient identity verifier (`ai_engine/validation/patient_identity.py`)
+- Added `/api/v1/documents/{id}/segments/`, `/extractions/`, and `/api/v1/patients/{uhid}/available-extractions/`
+- Added `python manage.py evaluate_extraction` golden benchmark CLI (`evaluation/v1/golden_cases.json`)
+- Pulled `qwen2.5:3b` into `D:\n3v\My projects\AI models` and verified live extraction (`28/28` pytest passing; `ruff` and `mypy` clean)
+
 ## [0.2.0-phase1] - 2026-12-13
 ### Added
 - Scaffolded Django 5.2.20 modular monolith (`config/` + `apps/accounts`, `application_registry`, `patients`, `audit`, `documents`, `processing`) and Celery config

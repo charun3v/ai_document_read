@@ -1,0 +1,37 @@
+[
+  {
+    "id": "SYN-CBC-01",
+    "expected_doc_type": "LAB_CBC",
+    "text": "SYNTHETIC PAEDIATRIC LAB\nComplete Blood Count\nPatient Name: Master Synthetic\nUHID: RC2026001\nHaemoglobin: 9.8 g/dL LOW (11.5-13.5)\nTotal WBC: 4.2 10^3/uL\nANC: 1.4 10^3/uL\nPlatelets: 185 10^3/uL",
+    "expected_values": {
+      "haemoglobin": 9.8,
+      "total_wbc": 4.2,
+      "anc": 1400.0,
+      "platelets": 185.0
+    }
+  },
+  {
+    "id": "SYN-RFT-01",
+    "expected_doc_type": "LAB_RENAL_BIOCHEM",
+    "text": "SYNTHETIC BIOCHEMISTRY\nRenal Function & Liver Function Panel\nUHID: RC2026001\nCreatinine: 0.6 mg/dL\nUrea: 18 mg/dL\nSodium: 138 mmol/L\nPotassium: 4.1 mmol/L\nAlbumin: 3.9 g/dL",
+    "expected_values": {
+      "creatinine": 0.6,
+      "urea": 18.0,
+      "sodium": 138.0,
+      "potassium": 4.1,
+      "albumin": 3.9
+    }
+  },
+  {
+    "id": "SYN-PATH-01",
+    "expected_doc_type": "PATH_HISTOPATHOLOGY",
+    "text": "HISTOPATHOLOGY BIOPSY REPORT\nUHID: RC2026001\nSpecimen: Left renal mass trucut biopsy\nMicroscopic Examination: Triphasic nephroblastoma (Wilms tumour), favourable histology. No anaplasia. Lymphovascular invasion: Not identified.\nFinal Diagnosis: Left kidney Wilms tumour.",
+    "expect_pni_not_reported": true
+  },
+  {
+    "id": "SYN-CT-01",
+    "expected_doc_type": "IMG_CT_REPORT",
+    "text": "CT THORAX AND ABDOMEN WITH CONTRAST\nUHID: RC2026001\nFindings: 78 x 64 mm left renal mass consistent with primary neoplasm. Indeterminate 4 mm right lower lobe pulmonary nodule, suspected tiny metastasis vs granuloma.\nImpression: Left renal mass. Tiny indeterminate RLL nodule.",
+    "expected_values": {}
+  }
+]

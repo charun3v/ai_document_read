@@ -42,6 +42,9 @@ def _build_register_response(
     duplicate_of_id: UUID | None,
     job: ProcessingJob | None,
 ) -> dict[str, object]:
+    doc.refresh_from_db()
+    if job is not None:
+        job.refresh_from_db()
     proc_status = job.status if job else None
     return {
         "document_id": str(doc.id),

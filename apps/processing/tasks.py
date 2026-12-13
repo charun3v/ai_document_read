@@ -14,6 +14,7 @@ from django.utils import timezone
 from apps.audit.services import record_audit_event
 from apps.documents.models import DocumentPage, SourceDocument
 from apps.documents.storage import read_artifact_bytes, save_artifact_bytes
+from apps.extraction.services import run_phase2_extraction
 from apps.processing.models import ProcessingAttempt, ProcessingJob, ProcessingStatus
 from celery import shared_task
 
@@ -118,22 +119,43 @@ def execute_processing_job(job: ProcessingJob, *, worker_name: str = "local") ->
             )
             doc.save(update_fields=["normalized_text_hash", "updated_at"])
 
-            duration_ms = int((time.monotonic() - t0) * 1000)
-            job.status = ProcessingStatus.COMPLETED
-            job.completed_at = timezone.now()
-            job.last_error_code = ""
-            job.last_error_message = ""
-            job.save(
-                update_fields=["status", "completed_at", "last_error_code", "last_error_message"]
-            )
+            job.status = ProcessingStatus.EXTRACTING
+            job.save(update_fields=["status"])
+
+        ext_run = run_phase2_extraction(doc)
+
+        duration_ms = int((time.monotonic() - t0) * 1000)
+        if ext_run is not None and ext_run.status in {"INFERENCE_UNAVAILABLE", "FAILED"}:
+            job.status = ProcessingStatus.FAILED
+            job.last_error_code = ext_run.status
+            job.last_error_message = ext_run.error_message[:500]
+            job.save(update_fields=["status", "last_error_code", "last_error_message"])
             ProcessingAttempt.objects.create(
                 job=job,
                 attempt_number=attempt_num,
-                status=ProcessingStatus.COMPLETED,
+                status=ProcessingStatus.FAILED,
                 worker_name=worker_name,
                 duration_ms=duration_ms,
                 preprocessing_methods=sorted(set(preprocessing_methods)),
+                error_detail=ext_run.error_message[:1000],
             )
+            return
+
+        job.status = ProcessingStatus.COMPLETED
+        job.completed_at = timezone.now()
+        job.last_error_code = ""
+        job.last_error_message = ""
+        job.save(
+            update_fields=["status", "completed_at", "last_error_code", "last_error_message"]
+        )
+        ProcessingAttempt.objects.create(
+            job=job,
+            attempt_number=attempt_num,
+            status=ProcessingStatus.COMPLETED,
+            worker_name=worker_name,
+            duration_ms=duration_ms,
+            preprocessing_methods=sorted(set(preprocessing_methods)),
+        )
 
         record_audit_event(
             action="PROCESSING_COMPLETED",

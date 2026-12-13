@@ -6,7 +6,7 @@
 | :--- | :--- | :--- |
 | **Phase 0** | Architecture, repo, pinned deps, docs/ADRs, OpenAPI draft, canonical Pydantic schemas, synthetic fixtures | **Completed & Verified** |
 | **Phase 1** | Core Django service, PostgreSQL models, app registry/auth, document registration, Celery+Valkey, preprocessing & basic OCR | **Completed & Verified (SQLite eager test suite; Postgres/Valkey runtime pending Docker)** |
-| **Phase 2** | Classifier, CBC/RFT/Histopathology/CT schemas, deterministic lab table parser, Pydantic validation, bbox evidence alignment, patient ID check, SHA-256 dedup, eval harness | Pending |
+| **Phase 2** | Classifier, CBC/RFT/Histopathology/CT schemas, deterministic lab table parser, Pydantic validation, bbox evidence alignment, patient ID check, SHA-256 dedup, eval harness | **Completed & Verified** |
 | **Phase 3** | Split-screen review UI (PDF.js + HTMX), critical-field gates, section approval, draft autosave, review locks, worklist, audit history | Pending |
 | **Phase 4 (MVP)** | `ai_cdis_client` integration SDK, **Paediatric MDT** pilot integration, **Populate from Documents**, conflict/draft preservation, idempotent atomic save, receipts, 17 acceptance tests | Pending |
 | **Phase 5** | Bulk/camera/scanner upload, multi-doc PDF segmentation + split/merge UI, near-duplicate & amended report linking, `Approve & Open Next`, queue prioritization | Pending |
