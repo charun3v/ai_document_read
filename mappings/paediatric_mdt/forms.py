@@ -56,14 +56,32 @@ PAEDIATRIC_MDT_HISTOPATHOLOGY_ADAPTER = FormMappingAdapter(
 PAEDIATRIC_MDT_CT_ADAPTER = FormMappingAdapter(
     form_code="paediatric_mdt.ct_staging",
     target_model="PaediatricMDTImagingRecord",
-    allowed_doc_types=["IMG_CT_REPORT"],
+    allowed_doc_types=["IMG_CT_REPORT", "IMG_MRI_REPORT", "IMG_PET_CT_REPORT"],
     protected_fields={"uhid"},
     rules=[
         FieldMappingRule(
-            target_field="ct_impression", concept_code="ONCO.IMG.IMPRESSION", critical=False
+            target_field="imaging_impression", concept_code="ONCO.IMG.IMPRESSION", critical=False
         ),
         FieldMappingRule(
-            target_field="ct_lesions", concept_code="ONCO.IMG.LESION", critical=True
+            target_field="imaging_lesions", concept_code="ONCO.IMG.LESION", critical=True
+        ),
+    ],
+)
+
+PAEDIATRIC_MDT_RADIOTHERAPY_ADAPTER = FormMappingAdapter(
+    form_code="paediatric_mdt.radiotherapy_history",
+    target_model="PaediatricMDTRadiotherapyCourse",
+    allowed_doc_types=["TRT_RADIOTHERAPY", "TRT_BRACHYTHERAPY"],
+    protected_fields={"uhid"},
+    rules=[
+        FieldMappingRule(target_field="rt_site", concept_code="ONCO.RT.SITE", critical=True),
+        FieldMappingRule(
+            target_field="planned_dose_gy", concept_code="ONCO.RT.PLANNED_DOSE_GY", critical=True
+        ),
+        FieldMappingRule(
+            target_field="delivered_dose_gy",
+            concept_code="ONCO.RT.DELIVERED_DOSE_GY",
+            critical=True,
         ),
     ],
 )

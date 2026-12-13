@@ -1,14 +1,15 @@
-"""Phase 2 & Phase 5 orchestration: identity, multi-doc segmentation, extraction, and evidence."""
+"""Phase 2, 5 & 6 orchestration: identity, segmentation, extraction, and evidence."""
 
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from typing import Any
 
 from ai_engine.evidence.bbox_aligner import AlignedEvidence, align_quote_to_pages
 from ai_engine.extractors.clinical_llm_extractor import (
-    extract_ct_report_with_llm,
-    extract_histopathology_with_llm,
+    ONCOLOGY_EXTRACTOR_SPECS,
+    extract_with_schema,
 )
 from ai_engine.extractors.lab_table_parser import parse_lab_report
 from ai_engine.llm.client import InferenceUnavailableError, LLMClient, OllamaClient
@@ -20,6 +21,7 @@ from ai_engine.validation.duplicate_detector import (
 from ai_engine.validation.patient_identity import verify_patient_identity
 from django.conf import settings
 from django.db import transaction
+from schemas.brachytherapy.brachy_record import BrachytherapyRecordSchemaV1
 from schemas.canonical import (
     Criticality,
     EvidenceQuality,
@@ -29,10 +31,17 @@ from schemas.canonical import (
     PresenceState,
     ValidationStatus,
 )
+from schemas.chemotherapy.chemo_record import ChemotherapyRecordSchemaV1
+from schemas.discharge.discharge_summary import DischargeSummarySchemaV1
+from schemas.ihc.ihc_panel import IHCSchemaV1
 from schemas.imaging.ct_report import CTReportSchemaV1
+from schemas.imaging.mri_pet_report import MRIReportSchemaV1, PETCTReportSchemaV1
 from schemas.laboratory.cbc import CBCSchemaV1
 from schemas.laboratory.renal_biochem import RenalBiochemSchemaV1
+from schemas.molecular.molecular_panel import MolecularPathologySchemaV1
 from schemas.pathology.histopathology import HistopathologySchemaV1
+from schemas.radiotherapy.ebrt_summary import RadiotherapySummarySchemaV1
+from schemas.surgery.operative_note import OperativeNoteSchemaV1
 
 from apps.audit.services import record_audit_event
 from apps.classification.models import ClassificationStatus, DocumentSegment
@@ -54,24 +63,28 @@ from apps.extraction.models import (
     SchemaLifecycleState,
 )
 
-SCHEMA_MAP: dict[str, tuple[str, dict[str, Any]]] = {
-    "LAB_CBC": ("lab.cbc.v1", CBCSchemaV1.model_json_schema()),
-    "LAB_RENAL_BIOCHEM": ("lab.renal_biochem.v1", RenalBiochemSchemaV1.model_json_schema()),
-    "PATH_HISTOPATHOLOGY": (
-        "pathology.histopathology.v1",
-        HistopathologySchemaV1.model_json_schema(),
+SCHEMA_MAP: dict[str, tuple[str, str, dict[str, Any]]] = {
+    "LAB_CBC": ("lab.cbc.v1", "1.0.0", CBCSchemaV1.model_json_schema()),
+    "LAB_RENAL_BIOCHEM": (
+        "lab.renal_biochem.v1",
+        "1.0.0",
+        RenalBiochemSchemaV1.model_json_schema(),
     ),
-    "IMG_CT_REPORT": ("imaging.ct_report.v1", CTReportSchemaV1.model_json_schema()),
+    **{
+        code: (spec.schema_code, spec.schema_version, spec.model_cls.model_json_schema())
+        for code, spec in ONCOLOGY_EXTRACTOR_SPECS.items()
+        if code != "PATH_HISTOPATHOLOGY_SITE"
+    },
 }
 
 
 def _get_or_create_schema(doc_type: DocumentType) -> ExtractionSchemaVersion | None:
     if doc_type.code not in SCHEMA_MAP:
         return None
-    schema_code, json_schema = SCHEMA_MAP[doc_type.code]
+    schema_code, ver, json_schema = SCHEMA_MAP[doc_type.code]
     schema_ver, _ = ExtractionSchemaVersion.objects.get_or_create(
         schema_code=schema_code,
-        version="1.0.0",
+        version=ver,
         defaults={
             "document_type": doc_type,
             "lifecycle_state": SchemaLifecycleState.ACTIVE,
@@ -160,6 +173,515 @@ def _save_observation_with_evidence(
     return obs
 
 
+def _save_scalar(
+    *,
+    run: ExtractionRun,
+    doc: SourceDocument,
+    segment: DocumentSegment,
+    concept_code: str,
+    field_path: str,
+    value: Any,
+    data_type: ObservationDataType,
+    criticality: Criticality,
+    pages_data: list[tuple[int, str, list[dict[str, Any]]]],
+    search_terms: list[str] | None = None,
+    entity_group: dict[str, Any] | None = None,
+    unit: str = "",
+    obs_date: Any = None,
+) -> None:
+    if value is None or value == "" or value == []:
+        return
+    terms = search_terms if search_terms is not None else [str(value)]
+    _save_observation_with_evidence(
+        run=run,
+        doc=doc,
+        segment=segment,
+        concept_code=concept_code,
+        terminology_system="INTERNAL_ONCO",
+        field_path=field_path,
+        presence_state=PresenceState.PRESENT.value,
+        raw_value=value,
+        normalized_value=value,
+        data_type=data_type.value,
+        extraction_method=ExtractionMethod.LLM_STRUCTURED.value,
+        criticality=criticality.value,
+        pages_data=pages_data,
+        search_terms=terms,
+        entity_group=entity_group,
+        raw_unit=unit,
+        normalized_unit=unit,
+        observation_date=obs_date,
+    )
+
+
+def _persist_histopathology_observations(
+    run: ExtractionRun,
+    doc: SourceDocument,
+    segment: DocumentSegment,
+    model: HistopathologySchemaV1,
+    pages_data: list[tuple[int, str, list[dict[str, Any]]]],
+) -> None:
+    _save_scalar(
+        run=run,
+        doc=doc,
+        segment=segment,
+        concept_code="ONCO.PATH.FINAL_DIAGNOSIS",
+        field_path="final_diagnosis_text",
+        value=model.final_diagnosis_text,
+        data_type=ObservationDataType.TEXT,
+        criticality=Criticality.CRITICAL,
+        pages_data=pages_data,
+        obs_date=model.report_date,
+    )
+    for idx, spec in enumerate(model.specimens):
+        group = {"type": "specimen", "index": idx, "label": spec.specimen_label}
+        scalar_fields: list[tuple[str, str, Any, ObservationDataType, Criticality]] = [
+            (
+                "ONCO.PATH.PRIMARY_SITE",
+                "primary_site",
+                spec.primary_site,
+                ObservationDataType.TEXT,
+                Criticality.CRITICAL,
+            ),
+            (
+                "ONCO.PATH.LATERALITY",
+                "laterality",
+                spec.laterality.value,
+                ObservationDataType.CATEGORICAL,
+                Criticality.CRITICAL,
+            ),
+            (
+                "ONCO.PATH.HISTOLOGY",
+                "histological_diagnosis",
+                spec.histological_diagnosis,
+                ObservationDataType.TEXT,
+                Criticality.CRITICAL,
+            ),
+            (
+                "ONCO.PATH.GRADE",
+                "histological_grade",
+                spec.histological_grade,
+                ObservationDataType.TEXT,
+                Criticality.IMPORTANT,
+            ),
+            (
+                "ONCO.PATH.MARGINS",
+                "margin_status",
+                spec.margin_status,
+                ObservationDataType.TEXT,
+                Criticality.CRITICAL,
+            ),
+            (
+                "ONCO.PATH.REPORTED_PTNM",
+                "reported_ptnm",
+                spec.reported_ptnm,
+                ObservationDataType.TEXT,
+                Criticality.CRITICAL,
+            ),
+        ]
+        for concept, fname, val, dtype, crit in scalar_fields:
+            if val is None or val == PresenceState.NOT_REPORTED.value:
+                _save_observation_with_evidence(
+                    run=run,
+                    doc=doc,
+                    segment=segment,
+                    concept_code=concept,
+                    terminology_system="INTERNAL_ONCO",
+                    field_path=f"specimens[{idx}].{fname}",
+                    presence_state=PresenceState.NOT_REPORTED.value,
+                    raw_value=None,
+                    normalized_value=None,
+                    data_type=dtype.value,
+                    extraction_method=ExtractionMethod.LLM_STRUCTURED.value,
+                    criticality=crit.value,
+                    pages_data=pages_data,
+                    search_terms=[],
+                    entity_group=group,
+                )
+            else:
+                _save_scalar(
+                    run=run,
+                    doc=doc,
+                    segment=segment,
+                    concept_code=concept,
+                    field_path=f"specimens[{idx}].{fname}",
+                    value=val,
+                    data_type=dtype,
+                    criticality=crit,
+                    pages_data=pages_data,
+                    entity_group=group,
+                    obs_date=model.report_date,
+                )
+
+        for concept, fname, state in [
+            ("ONCO.PATH.LVI", "lymphovascular_invasion", spec.lymphovascular_invasion),
+            ("ONCO.PATH.PNI", "perineural_invasion", spec.perineural_invasion),
+            ("ONCO.PATH.ENE", "extranodal_extension", spec.extranodal_extension),
+        ]:
+            norm = (
+                None
+                if state in {PresenceState.NOT_REPORTED, PresenceState.NOT_APPLICABLE}
+                else state.value
+            )
+            terms = [fname.replace("_", " ")] if norm is not None else []
+            _save_observation_with_evidence(
+                run=run,
+                doc=doc,
+                segment=segment,
+                concept_code=concept,
+                terminology_system="INTERNAL_ONCO",
+                field_path=f"specimens[{idx}].{fname}",
+                presence_state=state.value,
+                raw_value=norm,
+                normalized_value=norm,
+                data_type=ObservationDataType.CATEGORICAL.value,
+                extraction_method=ExtractionMethod.LLM_STRUCTURED.value,
+                criticality=Criticality.CRITICAL.value,
+                pages_data=pages_data,
+                search_terms=terms,
+                entity_group=group,
+                observation_date=model.report_date,
+            )
+
+
+def _persist_imaging_observations(
+    run: ExtractionRun,
+    doc: SourceDocument,
+    segment: DocumentSegment,
+    model: CTReportSchemaV1 | MRIReportSchemaV1 | PETCTReportSchemaV1,
+    pages_data: list[tuple[int, str, list[dict[str, Any]]]],
+) -> None:
+    _save_scalar(
+        run=run,
+        doc=doc,
+        segment=segment,
+        concept_code="ONCO.IMG.IMPRESSION",
+        field_path="impression",
+        value=model.impression,
+        data_type=ObservationDataType.TEXT,
+        criticality=Criticality.IMPORTANT,
+        pages_data=pages_data,
+        obs_date=model.examination_date,
+    )
+    for idx, lesion in enumerate(model.lesions):
+        group: dict[str, Any] = {
+            "type": "lesion",
+            "index": idx,
+            "label": lesion.lesion_identifier or lesion.anatomical_location,
+            "certainty": lesion.certainty.value,
+        }
+        suv = getattr(lesion, "suv_max", None)
+        if suv is not None:
+            group["suv_max"] = suv
+        _save_scalar(
+            run=run,
+            doc=doc,
+            segment=segment,
+            concept_code="ONCO.IMG.LESION",
+            field_path=f"lesions[{idx}]",
+            value=lesion.model_dump(mode="json"),
+            data_type=ObservationDataType.TEXT,
+            criticality=Criticality.CRITICAL,
+            pages_data=pages_data,
+            search_terms=[lesion.anatomical_location, lesion.invasion_notes or ""],
+            entity_group=group,
+            obs_date=model.examination_date,
+        )
+
+
+def _persist_ihc_observations(
+    run: ExtractionRun,
+    doc: SourceDocument,
+    segment: DocumentSegment,
+    model: IHCSchemaV1,
+    pages_data: list[tuple[int, str, list[dict[str, Any]]]],
+) -> None:
+    for idx, m in enumerate(model.markers):
+        _save_scalar(
+            run=run,
+            doc=doc,
+            segment=segment,
+            concept_code=f"ONCO.IHC.{m.marker_name.upper().replace(' ', '_')}",
+            field_path=f"markers[{idx}]",
+            value=m.model_dump(mode="json"),
+            data_type=ObservationDataType.CATEGORICAL,
+            criticality=Criticality.CRITICAL,
+            pages_data=pages_data,
+            search_terms=[m.marker_name, m.result_as_reported or m.status.value],
+            entity_group={"type": "ihc_marker", "index": idx, "label": m.marker_name},
+            obs_date=model.report_date,
+        )
+
+
+def _persist_molecular_observations(
+    run: ExtractionRun,
+    doc: SourceDocument,
+    segment: DocumentSegment,
+    model: MolecularPathologySchemaV1,
+    pages_data: list[tuple[int, str, list[dict[str, Any]]]],
+) -> None:
+    for idx, alt in enumerate(model.alterations):
+        _save_scalar(
+            run=run,
+            doc=doc,
+            segment=segment,
+            concept_code=f"ONCO.MOL.{alt.gene.upper()}",
+            field_path=f"alterations[{idx}]",
+            value=alt.model_dump(mode="json"),
+            data_type=ObservationDataType.TEXT,
+            criticality=Criticality.CRITICAL,
+            pages_data=pages_data,
+            search_terms=[alt.gene, alt.variant or alt.alteration_type.value],
+            entity_group={"type": "alteration", "index": idx, "label": alt.gene},
+            obs_date=model.report_date,
+        )
+    for code, fname, val in [
+        ("ONCO.MOL.MSI", "msi_status", model.msi_status),
+        ("ONCO.MOL.MMR", "mmr_status", model.mmr_status),
+        ("ONCO.MOL.CLASSIFICATION", "molecular_classification", model.molecular_classification),
+    ]:
+        _save_scalar(
+            run=run,
+            doc=doc,
+            segment=segment,
+            concept_code=code,
+            field_path=fname,
+            value=val,
+            data_type=ObservationDataType.CATEGORICAL,
+            criticality=Criticality.CRITICAL,
+            pages_data=pages_data,
+            obs_date=model.report_date,
+        )
+
+
+def _persist_surgery_observations(
+    run: ExtractionRun,
+    doc: SourceDocument,
+    segment: DocumentSegment,
+    model: OperativeNoteSchemaV1,
+    pages_data: list[tuple[int, str, list[dict[str, Any]]]],
+) -> None:
+    for code, fname, val, crit in [
+        (
+            "ONCO.SURG.PROCEDURE",
+            "procedure_performed",
+            model.procedure_performed,
+            Criticality.CRITICAL,
+        ),
+        ("ONCO.SURG.SITE", "anatomical_site", model.anatomical_site, Criticality.CRITICAL),
+        (
+            "ONCO.SURG.EXTENT",
+            "extent_of_resection",
+            model.extent_of_resection,
+            Criticality.CRITICAL,
+        ),
+        ("ONCO.SURG.RESIDUAL", "residual_disease", model.residual_disease, Criticality.CRITICAL),
+        (
+            "ONCO.SURG.POSTOP_DX",
+            "postoperative_diagnosis",
+            model.postoperative_diagnosis,
+            Criticality.IMPORTANT,
+        ),
+    ]:
+        _save_scalar(
+            run=run,
+            doc=doc,
+            segment=segment,
+            concept_code=code,
+            field_path=fname,
+            value=val,
+            data_type=ObservationDataType.TEXT,
+            criticality=crit,
+            pages_data=pages_data,
+            obs_date=model.surgery_date,
+        )
+
+
+def _persist_chemo_observations(
+    run: ExtractionRun,
+    doc: SourceDocument,
+    segment: DocumentSegment,
+    model: ChemotherapyRecordSchemaV1,
+    pages_data: list[tuple[int, str, list[dict[str, Any]]]],
+) -> None:
+    _save_scalar(
+        run=run,
+        doc=doc,
+        segment=segment,
+        concept_code="ONCO.CHEMO.REGIMEN",
+        field_path="regimen",
+        value=model.regimen,
+        data_type=ObservationDataType.TEXT,
+        criticality=Criticality.CRITICAL,
+        pages_data=pages_data,
+        obs_date=model.administration_date,
+    )
+    for idx, drug in enumerate(model.drugs):
+        _save_scalar(
+            run=run,
+            doc=doc,
+            segment=segment,
+            concept_code="ONCO.CHEMO.DRUG_ADMIN",
+            field_path=f"drugs[{idx}]",
+            value=drug.model_dump(mode="json"),
+            data_type=ObservationDataType.TEXT,
+            criticality=Criticality.CRITICAL,
+            pages_data=pages_data,
+            search_terms=[drug.drug_name],
+            entity_group={"type": "chemo_drug", "index": idx, "label": drug.drug_name},
+            unit=drug.dose_unit or "",
+            obs_date=drug.administration_date or model.administration_date,
+        )
+
+
+def _persist_radiotherapy_observations(
+    run: ExtractionRun,
+    doc: SourceDocument,
+    segment: DocumentSegment,
+    model: RadiotherapySummarySchemaV1,
+    pages_data: list[tuple[int, str, list[dict[str, Any]]]],
+) -> None:
+    for idx, course in enumerate(model.courses):
+        group = {"type": "rt_course", "index": idx, "label": course.treatment_site}
+        _save_scalar(
+            run=run,
+            doc=doc,
+            segment=segment,
+            concept_code="ONCO.RT.SITE",
+            field_path=f"courses[{idx}].treatment_site",
+            value=course.treatment_site,
+            data_type=ObservationDataType.TEXT,
+            criticality=Criticality.CRITICAL,
+            pages_data=pages_data,
+            entity_group=group,
+            obs_date=course.completion_date or course.start_date,
+        )
+        _save_scalar(
+            run=run,
+            doc=doc,
+            segment=segment,
+            concept_code="ONCO.RT.PLANNED_DOSE_GY",
+            field_path=f"courses[{idx}].planned_dose_gy",
+            value=course.planned_dose_gy,
+            data_type=ObservationDataType.DECIMAL,
+            criticality=Criticality.CRITICAL,
+            pages_data=pages_data,
+            entity_group=group,
+            unit="Gy",
+            obs_date=course.start_date,
+        )
+        _save_scalar(
+            run=run,
+            doc=doc,
+            segment=segment,
+            concept_code="ONCO.RT.DELIVERED_DOSE_GY",
+            field_path=f"courses[{idx}].delivered_dose_gy",
+            value=course.delivered_dose_gy,
+            data_type=ObservationDataType.DECIMAL,
+            criticality=Criticality.CRITICAL,
+            pages_data=pages_data,
+            entity_group=group,
+            unit="Gy",
+            obs_date=course.completion_date,
+        )
+
+
+def _persist_brachytherapy_observations(
+    run: ExtractionRun,
+    doc: SourceDocument,
+    segment: DocumentSegment,
+    model: BrachytherapyRecordSchemaV1,
+    pages_data: list[tuple[int, str, list[dict[str, Any]]]],
+) -> None:
+    for code, fname, val, dtype, unit in [
+        ("ONCO.BRACHY.SITE", "treatment_site", model.treatment_site, ObservationDataType.TEXT, ""),
+        ("ONCO.BRACHY.APPLICATOR", "applicator", model.applicator, ObservationDataType.TEXT, ""),
+        (
+            "ONCO.BRACHY.TOTAL_DOSE_GY",
+            "total_dose_gy",
+            model.total_dose_gy,
+            ObservationDataType.DECIMAL,
+            "Gy",
+        ),
+        (
+            "ONCO.BRACHY.DOSE_PER_FX_GY",
+            "dose_per_fraction_gy",
+            model.dose_per_fraction_gy,
+            ObservationDataType.DECIMAL,
+            "Gy",
+        ),
+    ]:
+        _save_scalar(
+            run=run,
+            doc=doc,
+            segment=segment,
+            concept_code=code,
+            field_path=fname,
+            value=val,
+            data_type=dtype,
+            criticality=Criticality.CRITICAL,
+            pages_data=pages_data,
+            unit=unit,
+            obs_date=model.application_date,
+        )
+
+
+def _persist_discharge_observations(
+    run: ExtractionRun,
+    doc: SourceDocument,
+    segment: DocumentSegment,
+    model: DischargeSummarySchemaV1,
+    pages_data: list[tuple[int, str, list[dict[str, Any]]]],
+) -> None:
+    for code, fname, val, crit in [
+        (
+            "ONCO.CLIN.PRIMARY_DIAGNOSIS",
+            "primary_diagnosis",
+            model.primary_diagnosis,
+            Criticality.CRITICAL,
+        ),
+        (
+            "ONCO.CLIN.TREATMENT_ADMINISTERED",
+            "treatment_administered",
+            model.treatment_administered,
+            Criticality.IMPORTANT,
+        ),
+        (
+            "ONCO.CLIN.FOLLOW_UP",
+            "follow_up_instructions",
+            model.follow_up_instructions,
+            Criticality.ROUTINE,
+        ),
+    ]:
+        _save_scalar(
+            run=run,
+            doc=doc,
+            segment=segment,
+            concept_code=code,
+            field_path=fname,
+            value=val,
+            data_type=ObservationDataType.TEXT,
+            criticality=crit,
+            pages_data=pages_data,
+            obs_date=model.discharge_date,
+        )
+
+
+OBSERVATION_PERSISTENCE: dict[str, Callable[..., None]] = {
+    "PATH_HISTOPATHOLOGY": _persist_histopathology_observations,
+    "IMG_CT_REPORT": _persist_imaging_observations,
+    "IMG_MRI_REPORT": _persist_imaging_observations,
+    "IMG_PET_CT_REPORT": _persist_imaging_observations,
+    "PATH_IHC": _persist_ihc_observations,
+    "PATH_MOLECULAR": _persist_molecular_observations,
+    "TRT_OPERATIVE_NOTE": _persist_surgery_observations,
+    "TRT_CHEMOTHERAPY": _persist_chemo_observations,
+    "TRT_RADIOTHERAPY": _persist_radiotherapy_observations,
+    "TRT_BRACHYTHERAPY": _persist_brachytherapy_observations,
+    "CLIN_DISCHARGE_SUMMARY": _persist_discharge_observations,
+}
+
+
 def extract_segment(
     segment: DocumentSegment,
     *,
@@ -185,7 +707,6 @@ def extract_segment(
     seg_text = "\n".join(p.extracted_text for p in seg_pages)
     page_texts = [(p.page_number, p.extracted_text) for p in seg_pages]
 
-    # Clear prior observations for this segment on re-extraction (e.g., after split/reclassify)
     ExtractedObservation.objects.filter(segment=segment).delete()
 
     if segment.document_type.code in {"LAB_CBC", "LAB_RENAL_BIOCHEM"}:
@@ -203,7 +724,6 @@ def extract_segment(
             page_texts=page_texts,
             pdf_bytes=pdf_bytes,
         )
-        # Keep only rows belonging to this segment's page range
         scoped_rows = [
             r for r in parsed_rows if segment.start_page <= r.page_number <= segment.end_page
         ]
@@ -218,9 +738,7 @@ def extract_segment(
         )
         for idx, row in enumerate(scoped_rows):
             item = row.item
-            concept = (
-                f"LOINC:{item.loinc_code}" if item.loinc_code else item.standardized_name
-            )
+            concept = f"LOINC:{item.loinc_code}" if item.loinc_code else item.standardized_name
             _save_observation_with_evidence(
                 run=run,
                 doc=doc,
@@ -269,34 +787,23 @@ def extract_segment(
         },
     )
     try:
-        if segment.document_type.code == "PATH_HISTOPATHOLOGY":
-            path_model, _ = extract_histopathology_with_llm(
-                llm_client=active_llm, model_identifier=model_id, document_text=seg_text
-            )
-            run = ExtractionRun.objects.create(
-                segment=segment,
-                schema_version=schema_ver,
-                model_registry=model_reg,
-                status="COMPLETED",
-                raw_output_valid=True,
-                structured_payload=path_model.model_dump(mode="json"),
-                duration_ms=int((time.monotonic() - t0) * 1000),
-            )
-            _persist_histopathology_observations(run, doc, segment, path_model, pages_data)
-        else:
-            ct_model, _ = extract_ct_report_with_llm(
-                llm_client=active_llm, model_identifier=model_id, document_text=seg_text
-            )
-            run = ExtractionRun.objects.create(
-                segment=segment,
-                schema_version=schema_ver,
-                model_registry=model_reg,
-                status="COMPLETED",
-                raw_output_valid=True,
-                structured_payload=ct_model.model_dump(mode="json"),
-                duration_ms=int((time.monotonic() - t0) * 1000),
-            )
-            _persist_ct_observations(run, doc, segment, ct_model, pages_data)
+        model_out, _ = extract_with_schema(
+            doc_type_code=segment.document_type.code,
+            llm_client=active_llm,
+            model_identifier=model_id,
+            document_text=seg_text,
+        )
+        run = ExtractionRun.objects.create(
+            segment=segment,
+            schema_version=schema_ver,
+            model_registry=model_reg,
+            status="COMPLETED",
+            raw_output_valid=True,
+            structured_payload=model_out.model_dump(mode="json"),
+            duration_ms=int((time.monotonic() - t0) * 1000),
+        )
+        persist_fn = OBSERVATION_PERSISTENCE[segment.document_type.code]
+        persist_fn(run, doc, segment, model_out, pages_data)
 
         record_audit_event(
             action="EXTRACTION_COMPLETED",
@@ -341,7 +848,6 @@ def run_phase2_extraction(
     pages = list(DocumentPage.objects.filter(document=doc).order_by("page_number"))
     full_text = "\n".join(p.extracted_text for p in pages)
 
-    # 1. Patient identity check
     id_outcome = verify_patient_identity(
         document_text=full_text,
         expected_uhid=doc.master_patient.display_uhid,
@@ -372,7 +878,6 @@ def run_phase2_extraction(
         metadata={"identity_status": id_outcome.identity_status},
     )
 
-    # 2. Smart rescan duplicate & amended report detection
     amend_hint = detect_amendment_cues(full_text)
     if doc.normalized_text_hash and not amend_hint.is_amended_or_addendum:
         rescan_orig = (
@@ -391,7 +896,6 @@ def run_phase2_extraction(
                 relationship_type=RelationshipType.RESCANNED_DUPLICATE,
             )
 
-    # 3. Multi-document page segmentation
     spans = segment_document_pages([(p.page_number, p.extracted_text, p.is_blank) for p in pages])
     with transaction.atomic():
         DocumentSegment.objects.filter(document=doc).delete()
@@ -421,7 +925,6 @@ def run_phase2_extraction(
             )
             segments.append(seg)
 
-        # Auto-link amended/addendum report to earlier report of same type
         if amend_hint.is_amended_or_addendum and segments:
             prior_seg = (
                 DocumentSegment.objects.filter(
@@ -446,12 +949,9 @@ def run_phase2_extraction(
                 segments[0].parent_segment = prior_seg
                 segments[0].save(update_fields=["parent_segment"])
 
-        # Auto-naming without requiring uploader input
         if segments:
             title_base = (
-                "Combined Clinical Record"
-                if len(segments) > 1
-                else segments[0].document_type.name
+                "Combined Clinical Record" if len(segments) > 1 else segments[0].document_type.name
             )
             doc.auto_display_title = build_auto_display_title(
                 doc_type_name=title_base,
@@ -480,196 +980,3 @@ def run_phase2_extraction(
         if run is not None:
             last_run = run
     return last_run
-
-
-def _persist_histopathology_observations(
-    run: ExtractionRun,
-    doc: SourceDocument,
-    segment: DocumentSegment,
-    model: HistopathologySchemaV1,
-    pages_data: list[tuple[int, str, list[dict[str, Any]]]],
-) -> None:
-    if model.final_diagnosis_text:
-        _save_observation_with_evidence(
-            run=run,
-            doc=doc,
-            segment=segment,
-            concept_code="ONCO.PATH.FINAL_DIAGNOSIS",
-            terminology_system="INTERNAL_ONCO",
-            field_path="final_diagnosis_text",
-            presence_state=PresenceState.PRESENT.value,
-            raw_value=model.final_diagnosis_text,
-            normalized_value=model.final_diagnosis_text,
-            data_type=ObservationDataType.TEXT.value,
-            extraction_method=ExtractionMethod.LLM_STRUCTURED.value,
-            criticality=Criticality.CRITICAL.value,
-            pages_data=pages_data,
-            search_terms=[model.final_diagnosis_text],
-            observation_date=model.report_date,
-        )
-    for idx, spec in enumerate(model.specimens):
-        group = {"type": "specimen", "index": idx, "label": spec.specimen_label}
-        scalar_fields: list[tuple[str, str, Any, str, str]] = [
-            (
-                "ONCO.PATH.PRIMARY_SITE",
-                "primary_site",
-                spec.primary_site,
-                ObservationDataType.TEXT.value,
-                Criticality.CRITICAL.value,
-            ),
-            (
-                "ONCO.PATH.LATERALITY",
-                "laterality",
-                spec.laterality.value,
-                ObservationDataType.CATEGORICAL.value,
-                Criticality.CRITICAL.value,
-            ),
-            (
-                "ONCO.PATH.HISTOLOGY",
-                "histological_diagnosis",
-                spec.histological_diagnosis,
-                ObservationDataType.TEXT.value,
-                Criticality.CRITICAL.value,
-            ),
-            (
-                "ONCO.PATH.GRADE",
-                "histological_grade",
-                spec.histological_grade,
-                ObservationDataType.TEXT.value,
-                Criticality.IMPORTANT.value,
-            ),
-            (
-                "ONCO.PATH.MARGINS",
-                "margin_status",
-                spec.margin_status,
-                ObservationDataType.TEXT.value,
-                Criticality.CRITICAL.value,
-            ),
-            (
-                "ONCO.PATH.REPORTED_PTNM",
-                "reported_ptnm",
-                spec.reported_ptnm,
-                ObservationDataType.TEXT.value,
-                Criticality.CRITICAL.value,
-            ),
-        ]
-        for concept, fname, val, dtype, crit in scalar_fields:
-            if val is None or val == PresenceState.NOT_REPORTED.value:
-                _save_observation_with_evidence(
-                    run=run,
-                    doc=doc,
-                    segment=segment,
-                    concept_code=concept,
-                    terminology_system="INTERNAL_ONCO",
-                    field_path=f"specimens[{idx}].{fname}",
-                    presence_state=PresenceState.NOT_REPORTED.value,
-                    raw_value=None,
-                    normalized_value=None,
-                    data_type=dtype,
-                    extraction_method=ExtractionMethod.LLM_STRUCTURED.value,
-                    criticality=crit,
-                    pages_data=pages_data,
-                    search_terms=[],
-                    entity_group=group,
-                )
-            else:
-                _save_observation_with_evidence(
-                    run=run,
-                    doc=doc,
-                    segment=segment,
-                    concept_code=concept,
-                    terminology_system="INTERNAL_ONCO",
-                    field_path=f"specimens[{idx}].{fname}",
-                    presence_state=PresenceState.PRESENT.value,
-                    raw_value=val,
-                    normalized_value=val,
-                    data_type=dtype,
-                    extraction_method=ExtractionMethod.LLM_STRUCTURED.value,
-                    criticality=crit,
-                    pages_data=pages_data,
-                    search_terms=[str(val)],
-                    entity_group=group,
-                    observation_date=model.report_date,
-                )
-
-        for concept, fname, state in [
-            ("ONCO.PATH.LVI", "lymphovascular_invasion", spec.lymphovascular_invasion),
-            ("ONCO.PATH.PNI", "perineural_invasion", spec.perineural_invasion),
-            ("ONCO.PATH.ENE", "extranodal_extension", spec.extranodal_extension),
-        ]:
-            norm = (
-                None
-                if state in {PresenceState.NOT_REPORTED, PresenceState.NOT_APPLICABLE}
-                else state.value
-            )
-            terms = [fname.replace("_", " ")] if norm is not None else []
-            _save_observation_with_evidence(
-                run=run,
-                doc=doc,
-                segment=segment,
-                concept_code=concept,
-                terminology_system="INTERNAL_ONCO",
-                field_path=f"specimens[{idx}].{fname}",
-                presence_state=state.value,
-                raw_value=norm,
-                normalized_value=norm,
-                data_type=ObservationDataType.CATEGORICAL.value,
-                extraction_method=ExtractionMethod.LLM_STRUCTURED.value,
-                criticality=Criticality.CRITICAL.value,
-                pages_data=pages_data,
-                search_terms=terms,
-                entity_group=group,
-                observation_date=model.report_date,
-            )
-
-
-def _persist_ct_observations(
-    run: ExtractionRun,
-    doc: SourceDocument,
-    segment: DocumentSegment,
-    model: CTReportSchemaV1,
-    pages_data: list[tuple[int, str, list[dict[str, Any]]]],
-) -> None:
-    if model.impression:
-        _save_observation_with_evidence(
-            run=run,
-            doc=doc,
-            segment=segment,
-            concept_code="ONCO.IMG.IMPRESSION",
-            terminology_system="INTERNAL_ONCO",
-            field_path="impression",
-            presence_state=PresenceState.PRESENT.value,
-            raw_value=model.impression,
-            normalized_value=model.impression,
-            data_type=ObservationDataType.TEXT.value,
-            extraction_method=ExtractionMethod.LLM_STRUCTURED.value,
-            criticality=Criticality.IMPORTANT.value,
-            pages_data=pages_data,
-            search_terms=[model.impression],
-            observation_date=model.examination_date,
-        )
-    for idx, lesion in enumerate(model.lesions):
-        group = {
-            "type": "lesion",
-            "index": idx,
-            "label": lesion.lesion_identifier or lesion.anatomical_location,
-            "certainty": lesion.certainty.value,
-        }
-        _save_observation_with_evidence(
-            run=run,
-            doc=doc,
-            segment=segment,
-            concept_code="ONCO.IMG.LESION",
-            terminology_system="INTERNAL_ONCO",
-            field_path=f"lesions[{idx}]",
-            presence_state=PresenceState.PRESENT.value,
-            raw_value=lesion.model_dump(mode="json"),
-            normalized_value=lesion.model_dump(mode="json"),
-            data_type=ObservationDataType.TEXT.value,
-            extraction_method=ExtractionMethod.LLM_STRUCTURED.value,
-            criticality=Criticality.CRITICAL.value,
-            pages_data=pages_data,
-            search_terms=[lesion.anatomical_location, lesion.invasion_notes or ""],
-            entity_group=group,
-            observation_date=model.examination_date,
-        )

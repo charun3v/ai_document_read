@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0-phase6] - 2026-12-13
+### Added
+- Added Pydantic v2 clinical schemas for MRI (`imaging.mri_report.v1`), PET-CT (`imaging.pet_ct_report.v1`), IHC (`pathology.ihc.v1`), Molecular Pathology (`pathology.molecular.v1`), Disease-Site Histopathology (`pathology.histopathology.v2`), Operative Notes (`treatment.operative_note.v1`), Chemotherapy (`treatment.chemotherapy.v1`), EBRT (`treatment.radiotherapy.v1`), Brachytherapy (`treatment.brachytherapy.v1`), and Discharge Summaries (`clinical.discharge_summary.v1`)
+- Expanded `apps/classification/taxonomy.py`, `document_classifier.py`, and `page_segmenter.py` across all new oncology document types
+- Refactored `ai_engine/extractors/clinical_llm_extractor.py` and `apps/extraction/services.py` into parameterized registry-driven extractors and persistence handlers
+- Added `PAEDIATRIC_MDT_RADIOTHERAPY_ADAPTER` in `mappings/paediatric_mdt/forms.py`
+- Verified `50/50` pytest tests passing (`ruff` and `mypy` clean across 162 files)
+
 ## [0.6.0-phase5] - 2026-12-13
 ### Added
 - Implemented multi-document PDF boundary detection (`ai_engine/segmentation/page_segmenter.py`) and page-scoped per-segment extraction (`extract_segment`)

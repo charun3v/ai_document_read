@@ -12,10 +12,18 @@ STRONG_START_PATTERNS = [
     re.compile(r"\b(?:renal function|liver function|biochemistry\s+panel)\b", re.IGNORECASE),
     re.compile(r"\b(?:histopathology|surgical pathology|biopsy report)\b", re.IGNORECASE),
     re.compile(
-        r"\b(?:ct\s+(?:thorax|chest|abdomen|pelvis|brain|head|neck)|computed tomography)\b",
+        r"\b(?:immunohistochemistry|ihc\s+report|molecular pathology|ngs\s+panel)\b", re.IGNORECASE
+    ),
+    re.compile(
+        r"\b(?:pet[\-\s]?ct|mri\s+(?:brain|spine|pelvis|abdomen|head|neck)|"
+        r"ct\s+(?:thorax|chest|abdomen|pelvis|brain|head|neck)|computed tomography)\b",
         re.IGNORECASE,
     ),
-    re.compile(r"\b(?:discharge summary|operative note)\b", re.IGNORECASE),
+    re.compile(
+        r"\b(?:discharge summary|operative note|radiotherapy\s+summary|"
+        r"brachytherapy|chemotherapy)\b",
+        re.IGNORECASE,
+    ),
     re.compile(r"\bpage\s+1\s*(?:of|/)\s*\d+\b", re.IGNORECASE),
 ]
 
@@ -73,9 +81,7 @@ def segment_document_pages(pages: list[tuple[int, str, bool]]) -> list[PageSegme
 
         # Decide whether this page starts a new logical report
         type_changed = (
-            p_type != "UNCLASSIFIED"
-            and cur_type != "UNCLASSIFIED"
-            and p_type != cur_type
+            p_type != "UNCLASSIFIED" and cur_type != "UNCLASSIFIED" and p_type != cur_type
         )
         explicit_new_same_type = (
             p_type != "UNCLASSIFIED"
@@ -87,9 +93,7 @@ def segment_document_pages(pages: list[tuple[int, str, bool]]) -> list[PageSegme
         if type_changed or explicit_new_same_type:
             final_clf = classify_document_text("\n".join(cur_texts))
             final_code = (
-                final_clf.doc_type_code
-                if final_clf.doc_type_code != "UNCLASSIFIED"
-                else cur_type
+                final_clf.doc_type_code if final_clf.doc_type_code != "UNCLASSIFIED" else cur_type
             )
             spans.append(
                 PageSegmentSpan(
@@ -116,9 +120,7 @@ def segment_document_pages(pages: list[tuple[int, str, bool]]) -> list[PageSegme
     if cur_start is not None:
         final_clf = classify_document_text("\n".join(cur_texts))
         final_code = (
-            final_clf.doc_type_code
-            if final_clf.doc_type_code != "UNCLASSIFIED"
-            else cur_type
+            final_clf.doc_type_code if final_clf.doc_type_code != "UNCLASSIFIED" else cur_type
         )
         spans.append(
             PageSegmentSpan(

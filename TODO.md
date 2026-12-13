@@ -40,8 +40,13 @@
 - [x] Multi-document PDF boundary detection & manual split/merge/reclassify APIs & UI (Scenario 9)
 - [x] Bulk upload (`register-bulk/`), mobile camera/clipboard `{% aicdis_upload_widget %}`, & automatic naming
 - [x] Smart rescan duplicate & amended report linking + priority queue routing & failed-job recovery
-- [ ] Commit and push Phase 5 to `origin/main`
+- [x] Commit and push Phase 5 to `origin/main` (`7af0d33`)
 
-## Phase 6 — Expanded Oncology Extraction (Next After Approval)
-- [ ] Schemas & extractors for MRI, PET-CT, IHC, Molecular Pathology, Operative Notes, Chemotherapy, EBRT, Brachytherapy, and Discharge Summaries
-- [ ] Disease-specific oncology pathology extensions (Paediatric tumours, CNS, Breast, H&N, Thoracic, GI, GU, Gyn, Sarcoma, Haematolymphoid)
+## Phase 6 — Expanded Oncology Extraction (Completed & Verified)
+- [x] Schemas & extractors for MRI, PET-CT, IHC, Molecular Pathology, Operative Notes, Chemotherapy, EBRT, Brachytherapy, and Discharge Summaries
+- [x] Disease-specific oncology pathology extensions (Paediatric tumours, CNS, Breast, H&N, Thoracic, GI, GU, Gyn, Sarcoma, Haematolymphoid)
+- [ ] Commit and push Phase 6 to `origin/main`
+
+## Phase 7 — Clinical Intelligence (Next After Approval)
+- [ ] Longitudinal patient clinical timeline & lab trend views
+- [ ] Serial imaging lesion tracking (clinician-confirmed matching), clinician-editable summaries, missing-information checklists, and patient-scoped clinical Q&A search
