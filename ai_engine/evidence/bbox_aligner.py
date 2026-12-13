@@ -18,7 +18,7 @@ class AlignedEvidence:
 
 
 def _tokenize(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9\.\-\/%]+", text.lower())
+    return re.findall(r"[a-z0-9\.\-\/%\^]+", text.lower())
 
 
 def align_quote_to_pages(

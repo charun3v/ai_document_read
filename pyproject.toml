@@ -59,7 +59,7 @@ dev = [
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-src = ["config", "apps", "ai_engine", "schemas", "integration_sdk", "tests"]
+src = ["config", "apps", "ai_engine", "schemas", "integration_sdk", "mappings", "tests"]
 extend-exclude = ["**/migrations/*"]
 
 [tool.ruff.lint]

@@ -1,0 +1,277 @@
+{% extends "review/base.html" %}
+{% block title %}Verify Document — {{ patient_uhid }}{% endblock %}
+
+{% block extra_head %}
+<style>
+  .split-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    height: calc(100vh - 70px);
+    padding: 0.75rem 1rem;
+  }
+  @media (max-width: 960px) {
+    .split-grid { grid-template-columns: 1fr; height: auto; }
+  }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .panel-header {
+    padding: 0.65rem 0.9rem;
+    border-bottom: 1px solid var(--border);
+    background: #f6f8fa;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .viewer-body {
+    flex: 1;
+    overflow: auto;
+    padding: 1rem;
+    background: #2b3137;
+    text-align: center;
+  }
+  .page-stage {
+    position: relative;
+    display: inline-block;
+    transform-origin: center center;
+  }
+  .page-stage img { display: block; max-width: 100%; height: auto; background: #fff; }
+  .highlight-box {
+    position: absolute;
+    border: 3px solid #d97706;
+    background: rgba(250, 204, 21, 0.28);
+    pointer-events: none;
+    display: none;
+  }
+  .fields-body { flex: 1; overflow-y: auto; padding: 0.9rem; }
+  .obs-card {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+  .obs-critical { border-left: 4px solid var(--danger); }
+  .footer-bar {
+    padding: 0.7rem 0.9rem;
+    border-top: 1px solid var(--border);
+    background: #f6f8fa;
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="split-grid">
+  <!-- Left Panel: Original Document Viewer with Coordinate Highlighting -->
+  <section class="panel" aria-label="Original document viewer">
+    <div class="panel-header">
+      <div>
+        <strong>{{ segment.document_type.name }}</strong>
+        <span style="color:var(--muted);">({{ document.original_filename }})</span>
+      </div>
+      <div style="display:flex; gap:0.35rem; align-items:center;">
+        <button type="button" class="btn" onclick="prevPage()">Prev</button>
+        <span id="pageIndicator">Page 1</span>
+        <button type="button" class="btn" onclick="nextPage()">Next</button>
+        <button type="button" class="btn" onclick="adjustZoom(-0.15)">-</button>
+        <button type="button" class="btn" onclick="adjustZoom(0.15)">+</button>
+        <button type="button" class="btn" onclick="rotatePage()">Rotate</button>
+      </div>
+    </div>
+    <div class="viewer-body">
+      <div id="pageStage" class="page-stage">
+        <img id="docImage" src="{% if pages %}{{ pages.0.url }}{% endif %}" alt="Scanned report page">
+        <div id="highlightBox" class="highlight-box"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Right Panel: Proposed Clinical Values & Verification -->
+  <section class="panel" aria-label="Proposed clinical values">
+    <div class="panel-header">
+      <div>
+        <strong>UHID: {{ patient_uhid }}</strong>
+        {% if identity_blocked %}
+          <span class="badge badge-danger">Identity Conflict — Approval Blocked</span>
+        {% elif identity_matched %}
+          <span class="badge badge-ok">Patient Identity Matched</span>
+        {% else %}
+          <span class="badge badge-warn">Check Patient Identifiers</span>
+        {% endif %}
+      </div>
+      {% if not identity_blocked and session %}
+      <button type="button" class="btn btn-success" onclick="approveRoutineSection()">
+        Approve Routine Section
+      </button>
+      {% endif %}
+    </div>
+
+    {% if lock_error %}
+      <div style="padding:0.75rem; background:#ffebe9; color:var(--danger); border-bottom:1px solid #ff8182;">
+        <strong>Read-only:</strong> {{ lock_error }}
+      </div>
+    {% endif %}
+    {% if action_message %}
+      <div style="padding:0.75rem; background:#fff8c5; color:var(--warn); border-bottom:1px solid #eac54f;">
+        {{ action_message }}
+      </div>
+    {% endif %}
+
+    <form method="post" style="display:flex; flex-direction:column; flex:1; min-height:0;">
+      {% csrf_token %}
+      {% if session %}
+        <input type="hidden" name="lock_token" value="{{ session.lock_token }}">
+      {% endif %}
+      <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
+
+      <div class="fields-body">
+        {% for row in obs_rows %}
+        <div class="obs-card {% if row.is_critical %}obs-critical{% endif %}">
+          <div style="display:flex; justify-content:space-between; gap:0.5rem; align-items:center;">
+            <div>
+              <strong>{{ row.obs.concept_code }}</strong>
+              {% if row.is_critical %}
+                <span class="badge badge-danger">CRITICAL</span>
+              {% endif %}
+              {% if row.obs.validation_flags %}
+                <span class="badge badge-warn">Please verify value</span>
+              {% endif %}
+            </div>
+            {% if row.evidence %}
+              <button type="button" class="btn"
+                onclick='showEvidence({{ row.page_number }}, {{ row.bbox_json|safe }})'>
+                View Source (p.{{ row.page_number }})
+              </button>
+            {% endif %}
+          </div>
+
+          <div style="margin:0.5rem 0;">
+            {% if row.is_not_reported %}
+              <span class="badge">Not reported in document</span>
+            {% else %}
+              <input type="text"
+                name="val_{{ row.obs.id }}"
+                value="{{ row.obs.normalized_value|default_if_none:'' }}"
+                style="width:70%; padding:0.35rem;"
+                onchange="document.getElementById('act_{{ row.obs.id }}').value='EDIT'">
+              {% if row.obs.normalized_unit %}
+                <span style="color:var(--muted);">{{ row.obs.normalized_unit }}</span>
+              {% endif %}
+            {% endif %}
+          </div>
+
+          <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+            <label for="act_{{ row.obs.id }}">Decision:</label>
+            <select id="act_{{ row.obs.id }}" name="action_{{ row.obs.id }}"
+              class="decision-select" data-critical="{{ row.is_critical|yesno:'true,false' }}"
+              style="padding:0.3rem;">
+              <option value="">-- Pending --</option>
+              <option value="ACCEPT" {% if row.obs.review_status == "APPROVED" %}selected{% endif %}>Accept</option>
+              <option value="EDIT">Save Edited Value</option>
+              <option value="REJECT" {% if row.obs.review_status == "REJECTED" %}selected{% endif %}>Reject</option>
+              <option value="UNRESOLVED">Leave Unresolved</option>
+              <option value="ESCALATE" {% if row.obs.review_status == "ESCALATED" %}selected{% endif %}>Escalate to Consultant</option>
+            </select>
+            <span class="badge">{{ row.obs.review_status }}</span>
+          </div>
+        </div>
+        {% empty %}
+        <p style="color:var(--muted);">No clinical observations extracted for this document.</p>
+        {% endfor %}
+      </div>
+
+      {% if session %}
+      <div class="footer-bar">
+        <button type="submit" name="intent" value="save_draft" class="btn">Save Draft</button>
+        {% if not identity_blocked %}
+          <button type="submit" name="intent" value="approve" class="btn btn-primary">Approve &amp; Save</button>
+          <button type="submit" name="intent" value="approve_next" class="btn btn-success">Approve &amp; Open Next</button>
+        {% endif %}
+      </div>
+      {% endif %}
+    </form>
+  </section>
+</div>
+
+<script>
+  const PAGES = {{ pages_json|safe }};
+  let currentPageIdx = 0;
+  let currentZoom = 1.0;
+  let currentRotation = 0;
+
+  function renderViewer() {
+    if (!PAGES.length) return;
+    const p = PAGES[currentPageIdx];
+    const img = document.getElementById("docImage");
+    img.src = p.url;
+    document.getElementById("pageIndicator").textContent = "Page " + p.page_number + " / " + PAGES.length;
+    const stage = document.getElementById("pageStage");
+    stage.style.transform = `scale(${currentZoom}) rotate(${currentRotation}deg)`;
+  }
+
+  function prevPage() {
+    if (currentPageIdx > 0) {
+      currentPageIdx--;
+      document.getElementById("highlightBox").style.display = "none";
+      renderViewer();
+    }
+  }
+
+  function nextPage() {
+    if (currentPageIdx < PAGES.length - 1) {
+      currentPageIdx++;
+      document.getElementById("highlightBox").style.display = "none";
+      renderViewer();
+    }
+  }
+
+  function adjustZoom(delta) {
+    currentZoom = Math.max(0.5, Math.min(2.5, currentZoom + delta));
+    renderViewer();
+  }
+
+  function rotatePage() {
+    currentRotation = (currentRotation + 90) % 360;
+    renderViewer();
+  }
+
+  function showEvidence(pageNum, bbox) {
+    const idx = PAGES.findIndex(p => p.page_number === pageNum);
+    if (idx >= 0) {
+      currentPageIdx = idx;
+      renderViewer();
+    }
+    const box = document.getElementById("highlightBox");
+    if (!bbox) {
+      box.style.display = "none";
+      return;
+    }
+    box.style.left = (bbox.x1 / 10) + "%";
+    box.style.top = (bbox.y1 / 10) + "%";
+    box.style.width = ((bbox.x2 - bbox.x1) / 10) + "%";
+    box.style.height = ((bbox.y2 - bbox.y1) / 10) + "%";
+    box.style.display = "block";
+  }
+
+  function approveRoutineSection() {
+    document.querySelectorAll(".decision-select").forEach(sel => {
+      if (sel.dataset.critical === "false" && !sel.value) {
+        sel.value = "ACCEPT";
+      }
+    });
+  }
+
+  renderViewer();
+</script>
+{% endblock %}

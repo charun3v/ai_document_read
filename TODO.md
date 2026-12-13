@@ -23,7 +23,20 @@
 - [x] Golden-dataset evaluation harness (`evaluate_extraction`) + live `qwen2.5:3b` smoke benchmark
 - [ ] Commit and push Phase 2 to `origin/main`
 
-## Phase 3 (Next After Approval)
-- [ ] Reusable split-screen human verification UI (PDF.js viewer + HTMX review panel)
-- [ ] Section approval, individual critical-field confirmation, draft autosave, review session locking
-- [ ] Central review worklist & `POST /api/v1/reviews/` + `GET /api/v1/documents/{id}/evidence/` endpoints
+## Phase 3 (Completed & Verified)
+- [x] Offline split-screen verification UI (`/review/segments/{id}/`) & central worklist (`/review/worklist/`)
+- [x] Routine section approval, critical-field Consultant gate, draft autosave, review locking & handover
+- [x] `POST /api/v1/reviews/`, `GET /api/v1/documents/{id}/evidence/`, signed page image tokens, `GET /api/v1/worklist/`
+- [ ] Commit and push Phase 3 to `origin/main`
+
+## Phase 4 — MVP Completion (Completed & Verified)
+- [x] Reusable `integration_sdk/` (`ai_cdis_client`) compatible with Django 4.2 & 5.x (fail-open outbox, short timeouts, circuit breaker, `AI_CDIS_ENABLED` kill-switch)
+- [x] `POST /api/v1/population-preview/` & `POST /api/v1/integration-receipts/`
+- [x] Paediatric MDT field mapping adapter (`mappings/paediatric_mdt/`) & `Populate from Documents` UI widget
+- [x] Synthetic Demo Paediatric MDT host (`tests/demo_host/`) + automated acceptance suite (Scenarios 1–8, 10–17 passing)
+- [ ] Hook `ai_cdis_client` into live Paediatric MDT repository & push Phase 3–4 to `origin/main`
+
+## Phase 5 — Practical Usability & Multi-Document Segmentation (Next After Approval)
+- [ ] Multi-document PDF boundary detection & manual split/merge/reclassify UI (Scenario 9)
+- [ ] Bulk / mobile camera / scanner upload UX & automatic naming
+- [ ] Near-duplicate & normalized-text similarity matching + `Approve & Open Next` queue prioritization

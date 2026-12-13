@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.5.0-phase4-mvp] - 2026-12-13
+### Added
+- Created `apps/integrations` (`IntegrationReceipt` append-only model, `POST /api/v1/population-preview/`, `POST /api/v1/integration-receipts/`) with draft/existing discrepancy detection and amended-report provenance flags
+- Built standalone `integration_sdk/` (`ai-cdis-client` v0.1.0, compatible with Django 4.2 & 5.x) featuring JWT+HMAC signing, 3s short timeouts, circuit breaker, fail-open local outbox (`outbox.py`), `FormMappingAdapter`, and `{% aicdis_populate_button %}` controlled by `AI_CDIS_ENABLED`
+- Created Paediatric MDT mapping profiles (`mappings/paediatric_mdt/forms.py`) for baseline bloods, histopathology, and CT staging
+- Created synthetic Demo Paediatric MDT host (`tests/demo_host/paediatric_mdt_sim.py`) and Phase 4 MVP acceptance suite (`35/35` pytest tests passing; `ruff` and `mypy` clean across 138 files)
+- Fixed caret (`^`) tokenization in `ai_engine/evidence/bbox_aligner.py` so units like `10^3/uL` match exact bounding boxes
+
+## [0.4.0-phase3] - 2026-12-13
+### Added
+- Created `apps/review` (`ReviewSession` locking + draft autosave, append-only `FieldReviewEvent`, append-only `IdentityOverrideEvent`) with initial migrations
+- Implemented RBAC verification rules (`FRONT_DESK`/`NURSING`/`ADMIN` blocked from clinical approval; `RESIDENT` allowed routine approval & escalation; `CONSULTANT` required for `CRITICAL` fields & identity overrides)
+- Implemented `POST /api/v1/reviews/lock/`, `PATCH /api/v1/reviews/{id}/draft/`, `POST /api/v1/reviews/` (with `Idempotency-Key`), `POST /api/v1/documents/{id}/identity-override/`, and `GET /api/v1/worklist/`
+- Implemented `GET /api/v1/documents/{id}/evidence/` and short-lived signed page image endpoint `/api/v1/documents/{id}/evidence/page/{page}/`
+- Added offline server-rendered central worklist (`/review/worklist/`) and split-screen verification UI (`/review/segments/{id}/`) with zoom/rotate/pagination, `0..1000` bbox highlighting, section approval, and `Approve & Open Next`
+- Verified `32/32` tests passing (`ruff` and `mypy` clean across 118 files)
+
 ## [0.3.0-phase2] - 2026-12-13
 ### Added
 - Created `apps/classification`, `apps/extraction`, and `apps/evidence` with initial Django migrations

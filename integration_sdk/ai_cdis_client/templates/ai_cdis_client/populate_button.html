@@ -1,0 +1,9 @@
+{% if enabled %}
+<div class="aicdis-populate-bar" style="margin: 0.75rem 0;">
+  <a href="{{ populate_url }}?uhid={{ patient_uhid|urlencode }}&form={{ form_code|urlencode }}"
+     class="btn btn-primary"
+     data-aicdis-populate="true">
+    {{ label }}
+  </a>
+</div>
+{% endif %}

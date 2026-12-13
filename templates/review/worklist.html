@@ -1,0 +1,56 @@
+{% extends "review/base.html" %}
+{% block title %}Document Review Worklist{% endblock %}
+
+{% block content %}
+<div class="container">
+  <h1>Clinical Document Review Worklist</h1>
+  <form method="get" style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
+    <input type="text" name="uhid" value="{{ uhid_query }}" placeholder="Search UHID..." style="padding:0.4rem;">
+    <select name="status" style="padding:0.4rem;">
+      <option value="">All Review Statuses</option>
+      <option value="PENDING" {% if status_query == "PENDING" %}selected{% endif %}>Ready for review</option>
+      <option value="PARTIALLY_REVIEWED" {% if status_query == "PARTIALLY_REVIEWED" %}selected{% endif %}>Partially reviewed</option>
+      <option value="ESCALATED" {% if status_query == "ESCALATED" %}selected{% endif %}>Needs attention</option>
+      <option value="APPROVED" {% if status_query == "APPROVED" %}selected{% endif %}>Verified</option>
+    </select>
+    <button type="submit" class="btn btn-primary">Filter</button>
+  </form>
+
+  <table style="width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--border);">
+    <thead>
+      <tr style="background:#f0f3f6; text-align:left;">
+        <th style="padding:0.6rem;">UHID</th>
+        <th style="padding:0.6rem;">Document Type</th>
+        <th style="padding:0.6rem;">Source File</th>
+        <th style="padding:0.6rem;">Status</th>
+        <th style="padding:0.6rem;">Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr style="border-top:1px solid var(--border);">
+        <td style="padding:0.6rem;"><strong>{{ row.patient_uhid }}</strong></td>
+        <td style="padding:0.6rem;">{{ row.segment.document_type.name }}</td>
+        <td style="padding:0.6rem;">{{ row.document.original_filename }}</td>
+        <td style="padding:0.6rem;">
+          {% if row.user_label == "Verified" %}
+            <span class="badge badge-ok">{{ row.user_label }}</span>
+          {% elif row.user_label == "Needs attention" or row.user_label == "Processing failed" %}
+            <span class="badge badge-danger">{{ row.user_label }}</span>
+          {% else %}
+            <span class="badge badge-warn">{{ row.user_label }}</span>
+          {% endif %}
+        </td>
+        <td style="padding:0.6rem;">
+          <a class="btn" href="{% url 'ui-review-segment' segment_id=row.segment.id %}">Open Review</a>
+        </td>
+      </tr>
+      {% empty %}
+      <tr>
+        <td colspan="5" style="padding:1rem; color:var(--muted);">No documents awaiting review.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

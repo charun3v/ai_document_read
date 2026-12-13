@@ -46,6 +46,8 @@ INSTALLED_APPS = [
     "apps.classification",
     "apps.extraction",
     "apps.evidence",
+    "apps.review",
+    "apps.integrations",
 ]
 
 MIDDLEWARE = [
